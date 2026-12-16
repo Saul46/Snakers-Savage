@@ -2,13 +2,24 @@
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import schemas
-from ..models import Entrada, EntradaDetalle, Existencia, Modelo, Socio, TipoUbicacion, Ubicacion, Usuario
+from ..models import (
+    Bitacora,
+    Entrada,
+    EntradaDetalle,
+    Existencia,
+    Modelo,
+    Socio,
+    TipoUbicacion,
+    Ubicacion,
+    Usuario,
+)
+from ..tallas import TALLAS, texto_talla
 
 
 class ExistenciaNegativa(ValueError):
@@ -21,19 +32,35 @@ def sumar_existencia(db: Session, modelo_id: int, talla: Decimal, socio_id: int,
     Es un upsert atómico: dos movimientos simultáneos sobre la misma fila no se pisan.
     Si la cantidad quedara negativa, el CHECK de la BD lo impide y se lanza ExistenciaNegativa.
     """
-    stmt = (
-        insert(Existencia)
-        .values(modelo_id=modelo_id, talla=talla, socio_id=socio_id, ubicacion_id=ubicacion_id, cantidad=delta)
-        .on_conflict_do_update(
-            constraint="uq_existencia", set_={"cantidad": Existencia.cantidad + delta}
+    if delta >= 0:
+        # Upsert: crea la fila o suma. (Con delta negativo no sirve: Postgres revisa el CHECK de la fila
+        # propuesta del INSERT antes de detectar el conflicto.)
+        stmt = (
+            insert(Existencia)
+            .values(modelo_id=modelo_id, talla=talla, socio_id=socio_id, ubicacion_id=ubicacion_id, cantidad=delta)
+            .on_conflict_do_update(constraint="uq_existencia", set_={"cantidad": Existencia.cantidad + delta})
+            .returning(Existencia.cantidad)
         )
-        .returning(Existencia.cantidad)
-    )
+    else:
+        stmt = (
+            update(Existencia)
+            .where(
+                Existencia.modelo_id == modelo_id,
+                Existencia.talla == talla,
+                Existencia.socio_id == socio_id,
+                Existencia.ubicacion_id == ubicacion_id,
+            )
+            .values(cantidad=Existencia.cantidad + delta)
+            .returning(Existencia.cantidad)
+        )
     try:
         with db.begin_nested():
-            return db.execute(stmt).scalar_one()
+            cantidad = db.execute(stmt).scalar_one_or_none()
     except IntegrityError:
         raise ExistenciaNegativa("La existencia no puede quedar en negativo") from None
+    if cantidad is None:  # se quiso restar de una fila que no existe
+        raise ExistenciaNegativa("La existencia no puede quedar en negativo")
+    return cantidad
 
 
 def ubicacion_local(db: Session) -> Ubicacion:
@@ -81,3 +108,96 @@ def registrar_entrada(db: Session, usuario: Usuario, payload: schemas.EntradaIn)
         raise
     db.refresh(entrada)
     return entrada
+
+
+def _sin_acentos(texto: str) -> str:
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+
+
+def tabla_inventario(
+    db: Session,
+    ubicacion_id: int | None,
+    socio: str | None,
+    q: str | None,
+    solo_con_existencia: bool,
+) -> list[dict]:
+    """Una fila por modelo con las 12 tallas y lo que tiene cada socio. Sin ubicación, suma todas."""
+    socios = {s.id: s.clave for s in db.query(Socio).all()}
+    consulta = (
+        db.query(Existencia.modelo_id, Existencia.talla, Existencia.socio_id, func.sum(Existencia.cantidad))
+        .group_by(Existencia.modelo_id, Existencia.talla, Existencia.socio_id)
+    )
+    if ubicacion_id is not None:
+        consulta = consulta.filter(Existencia.ubicacion_id == ubicacion_id)
+
+    cantidades: dict[int, dict[str, dict[str, int]]] = {}
+    for modelo_id, talla, socio_id, cantidad in consulta.all():
+        clave = socios[socio_id]
+        if socio and clave != socio:
+            continue
+        celdas = cantidades.setdefault(modelo_id, {})
+        celdas.setdefault(texto_talla(talla), {"NEGRO": 0, "VERDE": 0})[clave] += int(cantidad)
+
+    modelos = db.query(Modelo).order_by(Modelo.marca, Modelo.nombre).all()
+    if q and q.strip():
+        buscado = _sin_acentos(q.strip())
+        modelos = [m for m in modelos if buscado in _sin_acentos(f"{m.marca} {m.nombre}")]
+
+    filas = []
+    for m in modelos:
+        celdas_modelo = cantidades.get(m.id, {})
+        celdas = {texto_talla(t): celdas_modelo.get(texto_talla(t), {"NEGRO": 0, "VERDE": 0}) for t in TALLAS}
+        total_negro = sum(c["NEGRO"] for c in celdas.values())
+        total_verde = sum(c["VERDE"] for c in celdas.values())
+        if solo_con_existencia and total_negro + total_verde == 0:
+            continue
+        if not solo_con_existencia and not m.activo and total_negro + total_verde == 0:
+            continue  # un modelo desactivado y sin pares no aporta nada a la tabla
+        filas.append({"modelo": m, "celdas": celdas, "total_negro": total_negro, "total_verde": total_verde})
+    return filas
+
+
+def ajustar_existencia(db: Session, usuario: Usuario, payload: schemas.AjusteIn) -> dict:
+    """Fija la existencia a `cantidad_nueva` y deja constancia en la bitácora, en una transacción."""
+    modelo = db.get(Modelo, payload.modelo_id)
+    if not modelo:
+        raise HTTPException(status_code=404, detail="Modelo no encontrado")
+    ubicacion = db.get(Ubicacion, payload.ubicacion_id)
+    if not ubicacion:
+        raise HTTPException(status_code=404, detail="La ubicación no existe")
+    socio = socios_por_clave(db)[payload.socio_clave]
+
+    try:
+        # Bloquea la fila (o la crea en 0) para leer la cantidad actual sin carreras
+        sumar_existencia(db, modelo.id, payload.talla, socio.id, ubicacion.id, 0)
+        fila = (
+            db.query(Existencia)
+            .filter_by(modelo_id=modelo.id, talla=payload.talla, socio_id=socio.id, ubicacion_id=ubicacion.id)
+            .with_for_update()
+            .one()
+        )
+        antes = fila.cantidad
+        if antes == payload.cantidad_nueva:
+            raise HTTPException(status_code=400, detail="La cantidad nueva es igual a la actual")
+        despues = sumar_existencia(db, modelo.id, payload.talla, socio.id, ubicacion.id, payload.cantidad_nueva - antes)
+        db.add(Bitacora(
+            usuario_id=usuario.id,
+            accion="AJUSTE_INVENTARIO",
+            detalle={
+                "modelo_id": modelo.id,
+                "modelo": f"{modelo.marca} {modelo.nombre}",
+                "talla": texto_talla(payload.talla),
+                "socio": socio.clave,
+                "ubicacion": ubicacion.nombre,
+                "antes": antes,
+                "despues": despues,
+                "motivo": payload.motivo,
+            },
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"antes": antes, "despues": despues}

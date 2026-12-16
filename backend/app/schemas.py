@@ -217,3 +217,55 @@ class EntradaOut(BaseModel):
     nota: str | None
     total_pares: int
     detalle: list[EntradaDetalleOut]
+
+
+
+ClaveSocio = Literal["NEGRO", "VERDE"]
+
+
+class CeldaInventario(BaseModel):
+    NEGRO: int
+    VERDE: int
+
+
+class FilaInventario(BaseModel):
+    modelo: ModeloOut
+    celdas: dict[str, CeldaInventario]
+    total_negro: int
+    total_verde: int
+
+
+class AjusteIn(BaseModel):
+    modelo_id: int
+    talla: Decimal
+    socio_clave: ClaveSocio
+    ubicacion_id: int
+    cantidad_nueva: int = Field(ge=0, le=10000)
+    motivo: str = Field(max_length=200)
+
+    @field_validator("talla", mode="before")
+    @classmethod
+    def _talla(cls, v) -> Decimal:
+        return validar_talla(v)
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 3:
+            raise PydanticCustomError("motivo_corto", "escribe el motivo (al menos 3 letras)")
+        return v
+
+
+class AjusteOut(BaseModel):
+    antes: int
+    despues: int
+
+
+class BitacoraOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    fecha: datetime
+    usuario: UsuarioCorto
+    accion: str
+    detalle: dict

@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .database import SessionLocal
 from .migraciones import aplicar_migraciones
-from .routers import auth, catalogos, entradas, modelos, salud, usuarios
+from .routers import auth, catalogos, entradas, inventario, modelos, salud, usuarios
 from .seeds import sembrar
 
 
@@ -61,6 +61,7 @@ _TIPOS_PROPIOS = {
     "talla_invalida",
     "reparto_no_cuadra",
     "renglon_repetido",
+    "motivo_corto",
     "vendedor_sin_ubicacion",
     "vendedor_con_socio",
     "admin_con_ubicacion",
@@ -103,3 +104,5 @@ app.include_router(catalogos.router)
 app.include_router(modelos.router)
 app.include_router(modelos.router_fotos)
 app.include_router(entradas.router)
+app.include_router(inventario.router)
+app.include_router(inventario.router_bitacora)

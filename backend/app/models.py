@@ -15,6 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -150,3 +151,17 @@ class EntradaDetalle(Base):
     entrada: Mapped[Entrada] = relationship(back_populates="detalle")
     modelo: Mapped[Modelo] = relationship()
     socio: Mapped[Socio] = relationship()
+
+
+class Bitacora(Base):
+    """Registro de acciones sensibles (ajustes de inventario; en fases siguientes, cancelaciones y cierres)."""
+
+    __tablename__ = "bitacora"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    accion: Mapped[str] = mapped_column(String(40), index=True)
+    detalle: Mapped[dict] = mapped_column(JSONB)
+
+    usuario: Mapped[Usuario] = relationship()

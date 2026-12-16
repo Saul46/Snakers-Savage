@@ -65,7 +65,7 @@ def client():
 def limpiar_datos(client):
     """Cada prueba empieza solo con el admin (activo y con su contraseña original), socios y el Local."""
     sesion = SessionLocal()
-    sesion.execute(text("TRUNCATE entrada_detalle, entradas, existencias, modelos RESTART IDENTITY CASCADE"))
+    sesion.execute(text("TRUNCATE bitacora, entrada_detalle, entradas, existencias, modelos RESTART IDENTITY CASCADE"))
     sesion.execute(text("DELETE FROM usuarios WHERE username <> 'admin'"))
     sesion.execute(text("DELETE FROM ubicaciones WHERE nombre <> 'Local'"))
     sesion.execute(text("UPDATE usuarios SET activo = true, password_hash = :h WHERE username = 'admin'"),
@@ -148,3 +148,12 @@ def renglones_caja_25(modelo_id: int) -> list[dict]:
         {"modelo_id": modelo_id, "talla": "5.5", "total": 5, "negro": 2, "verde": 3},
         {"modelo_id": modelo_id, "talla": "6", "total": 5, "negro": 2, "verde": 3},
     ]
+
+
+@pytest.fixture
+def entrada_caja_25(client, admin_headers, crear_modelo) -> dict:
+    """Registra la caja de 25 (Negro 13, Verde 12) y devuelve el modelo."""
+    m = crear_modelo()
+    res = client.post("/api/v1/entradas", headers=admin_headers, json={"renglones": renglones_caja_25(m["id"])})
+    assert res.status_code == 200, res.text
+    return m

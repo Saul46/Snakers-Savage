@@ -2,14 +2,14 @@
 
 Revision ID: 0003_catalogo_inventario
 Revises: 0002_token_version
-Create Date: 2026-12-15 21:44:44.077013
+Create Date: 2026-12-15 21:47:09.903939
 
 """
 from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
-
+from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = '0003_catalogo_inventario'
@@ -47,6 +47,17 @@ def upgrade() -> None:
     sa.UniqueConstraint('modelo_id', 'talla', 'socio_id', 'ubicacion_id', name='uq_existencia')
     )
     op.create_index(op.f('ix_existencias_modelo_id'), 'existencias', ['modelo_id'], unique=False)
+    op.create_table('bitacora',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('fecha', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
+    sa.Column('usuario_id', sa.Integer(), nullable=False),
+    sa.Column('accion', sa.String(length=40), nullable=False),
+    sa.Column('detalle', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
+    sa.ForeignKeyConstraint(['usuario_id'], ['usuarios.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_bitacora_accion'), 'bitacora', ['accion'], unique=False)
+    op.create_index(op.f('ix_bitacora_fecha'), 'bitacora', ['fecha'], unique=False)
     op.create_table('entradas',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('fecha', sa.DateTime(), server_default=sa.text('now()'), nullable=False),
@@ -82,6 +93,9 @@ def downgrade() -> None:
     op.drop_table('entrada_detalle')
     op.drop_index(op.f('ix_entradas_fecha'), table_name='entradas')
     op.drop_table('entradas')
+    op.drop_index(op.f('ix_bitacora_fecha'), table_name='bitacora')
+    op.drop_index(op.f('ix_bitacora_accion'), table_name='bitacora')
+    op.drop_table('bitacora')
     op.drop_index(op.f('ix_existencias_modelo_id'), table_name='existencias')
     op.drop_table('existencias')
     op.drop_table('modelos')
