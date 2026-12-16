@@ -44,17 +44,27 @@ Decisiones mías (se pueden corregir):
 ### 2.4 Cobro y cancelación (decididos en la Fase 2; se pueden corregir)
 - Un ticket se paga con **un solo método**: efectivo, tarjeta (contado, 3, 6 o 9 MSI) o transferencia. Si el cliente paga una parte de cada forma, se registran dos tickets. Efectivo y transferencia no llevan comisión.
 - Se cancela el **ticket completo**, nunca un par suelto. Solo los socios cancelan, con un motivo; cada par regresa a su dueño en el lugar donde se vendió.
-- Los socios también venden, siempre desde el Local.
-- Hasta la Fase 4 solo se vende en el Local: un vendedor de tianguis ve un aviso y la API le responde 409.
+- Los socios también venden: desde el Local o, si lo eligen, en un evento de tianguis abierto.
+- El vendedor del Local vende en el Local. El de un tianguis vende en el evento abierto de su tianguis; si no hay uno abierto, la API le responde 409 y la pantalla le pide que un socio lo abra.
 
 ### 2.5 Corte de caja y reportes (decididos en la Fase 3; se pueden corregir)
 - **El corte es por usuario y por día.** El efectivo lo cobra cada quien, así que cada uno cierra su propia caja una vez al día: ve sus ventas de hoy por método de pago, escribe el efectivo que contó y queda guardada la diferencia (contado − esperado). Se puede seguir vendiendo después del cierre; el corte lo muestra aparte.
-- **El vendedor solo ve su caja de hoy**, sin socios ni comisiones. Los socios ven los cortes de cualquier día, por ubicación o por vendedor.
+- **El vendedor solo ve su caja de hoy**, sin socios ni comisiones. Los socios ven los cortes de cualquier día, por ubicación o por vendedor. Desde la Fase 4 el corte tiene **una fila por usuario** con los lugares donde vendió ese día (el vendedor de tianguis vende en el evento y cierra en su tianguis).
 - **Dashboard:** los dos socios ven a Negro y Verde lado a lado (pares, bruto, comisión y neto) por día, semana de lunes a domingo o mes, con el neto por día en barras. Las ventas canceladas no cuentan.
 - **Excel:** un archivo por rango de fechas (máximo 366 días) con tres hojas: resumen por socio, ventas par por par (canceladas incluidas y marcadas) y cortes. Solo socios.
 - **Tasas de tarjeta:** se editan en Ajustes. Un cambio aplica a las ventas nuevas; las anteriores guardan la comisión con la que se cobraron.
 
-### 2.6 Fuera de alcance por ahora
+### 2.6 Tianguis (decididos en la Fase 4; se pueden corregir)
+1. **Precio:** se pone al crear cada evento, prellenado con el del evento anterior de ese tianguis. Cambiarlo no toca los eventos anteriores ni las ventas hechas. En el ticket se puede ajustar el precio y usar promociones, como en el Local.
+2. **Un solo evento abierto por tianguis.** Mientras está abierto se le pueden pasar más pares (traspasos). No hay regresos a mano: todo regresa al cerrar.
+3. **Los socios también venden en tianguis:** en Vender escogen el Local o un evento abierto. El vendedor no escoge.
+4. **Cerrar el evento** regresa al Local cada par que sobró, con su mismo socio, y deja el evento de solo lectura. Cancelar una venta de un evento ya cerrado regresa el par al Local.
+5. **Corte:** una sola fila por persona y por día (ver §2.5).
+6. **Barra del celular del socio:** Inicio, Vender, Ventas, Inventario y Tianguis, más un botón **Más** con Corte, Entradas, Modelos, Usuarios y Ajustes. El vendedor ve Vender y Corte.
+- Filtrar por un tianguis (dashboard, Excel, feed, cortes e inventario) incluye todos sus eventos.
+- La asignación "uno y uno" se lleva por evento: cada evento empieza desde cero.
+
+### 2.7 Fuera de alcance por ahora
 Reparto de gastos semanal, gastos de tianguis, pago a vendedores, cambios y devoluciones, modo sin señal, bodega separada y quién pagó cada compra (se trata como un gasto único).
 
 ## 3. Arquitectura
@@ -74,12 +84,12 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 - `socios`: Negro y Verde.
 - `modelos`: marca, nombre por color, foto, precio de local y activo.
 - `ubicaciones`: **lugares fijos**, el Local y cada tianguis (nombre, tipo LOCAL o TIANGUIS, activa). El vendedor de tianguis se asigna a su lugar una sola vez.
-- `eventos_tianguis` (Fase 4): la venta semanal de un tianguis (ubicación, fecha, estado abierto o cerrado), con su propio inventario.
+- `eventos_tianguis`: la venta semanal de un tianguis (tianguis, fecha, precio, estado abierto o cerrado). Cada evento tiene su propia ubicación de tipo EVENTO, donde vive su inventario.
 - `existencias`: modelo, talla, socio, ubicación y cantidad (≥ 0).
 - `entradas` y `entrada_detalle`: mercancía que llega y su repartición entre Verde y Negro.
-- `traspasos`: Local a tianguis y regreso al cerrar.
+- `traspasos` y `traspaso_detalle`: pares que pasan del Local a un evento, por socio. El regreso al cerrar queda en la bitácora (`CIERRE_EVENTO`).
 - `ventas` (ticket) y `venta_renglones`: modelo, talla, socio, motivo, precio, comisión y neto.
-- `config`: precio de tianguis y tasas de tarjeta.
+- `tasas_tarjeta` y `parametros_cobro`: tasas de tarjeta. El precio de tianguis vive en cada evento.
 - `bitacora`: cancelaciones, ajustes y cierres.
 
 ## 4. Fases
@@ -116,8 +126,8 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 - Dashboard de cada socio: pares vendidos, bruto, comisión y neto por día, semana o mes. La semana va de lunes a domingo.
 - Exportar a Excel.
 
-### Fase 4. Tianguis
-- Crear el evento (nombre y fecha) y asignarle un vendedor.
+### Fase 4. Tianguis (terminada en `TenisV0.5.0`)
+- Crear el evento (tianguis, fecha y precio). El vendedor se asigna una vez a su tianguis, no a cada evento.
 - Armar su inventario pasando pares del Local, escogiendo cuántos de cada socio por modelo y talla.
 - Venta en el tianguis al precio global y con asignación por evento.
 - **Cerrar evento:** con un botón, lo que sobró regresa al Local con el mismo socio y el evento queda cerrado (solo lectura).
