@@ -1,13 +1,26 @@
 """Registrar y cancelar ventas. Cada operación es una sola transacción: todo o nada."""
 from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .. import schemas
-from ..models import Existencia, MetodoPago, Modelo, RolUsuario, TipoUbicacion, Ubicacion, Usuario, Venta, VentaRenglon
+from ..models import (
+    Bitacora,
+    EstadoVenta,
+    Existencia,
+    MetodoPago,
+    Modelo,
+    RolUsuario,
+    TipoUbicacion,
+    Ubicacion,
+    Usuario,
+    Venta,
+    VentaRenglon,
+)
 from ..tallas import TALLAS, texto_talla
 from .asignacion import asignar_par, volado_seguro
 from .comisiones import calcular_comision, cargar_tasas, q, repartir_igual, repartir_proporcional
@@ -100,3 +113,43 @@ def disponibles(db: Session, usuario: Usuario, modelo_id: int) -> dict[str, int]
     ).all()
     por_talla = {texto_talla(t): int(n) for t, n in filas}
     return {texto_talla(t): por_talla.get(texto_talla(t), 0) for t in TALLAS}
+
+
+def con_relaciones(db: Session):
+    return db.query(Venta).options(
+        selectinload(Venta.usuario),
+        selectinload(Venta.ubicacion),
+        selectinload(Venta.cancelada_por),
+        selectinload(Venta.renglones).selectinload(VentaRenglon.modelo),
+        selectinload(Venta.renglones).selectinload(VentaRenglon.socio),
+    )
+
+
+def cancelar_venta(db: Session, usuario: Usuario, venta_id: int, motivo: str) -> Venta:
+    """Cancela el ticket completo: cada par regresa a su dueño en el lugar donde se vendió."""
+    try:
+        venta = db.scalar(select(Venta).where(Venta.id == venta_id).with_for_update())
+        if not venta:
+            raise HTTPException(status_code=404, detail="Esa venta no existe")
+        if venta.estado == EstadoVenta.CANCELADA:
+            raise HTTPException(status_code=409, detail="La venta ya estaba cancelada")
+        for r in venta.renglones:
+            sumar_existencia(db, r.modelo_id, r.talla, r.socio_id, venta.ubicacion_id, 1)
+        venta.estado = EstadoVenta.CANCELADA
+        venta.cancelada_en = datetime.now()
+        venta.cancelada_por_id = usuario.id
+        venta.motivo_cancelacion = motivo
+        db.add(Bitacora(usuario_id=usuario.id, accion="CANCELACION_VENTA", detalle={
+            "venta_id": venta.id,
+            "total": str(venta.total),
+            "motivo": motivo,
+            "pares": [
+                {"modelo": f"{r.modelo.marca} {r.modelo.nombre}", "talla": texto_talla(r.talla), "socio": r.socio.clave}
+                for r in venta.renglones
+            ],
+        }))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return con_relaciones(db).filter(Venta.id == venta_id).one()

@@ -373,3 +373,15 @@ class VentaVendedorOut(BaseModel):
     modalidad_tarjeta: str | None
     total: Decimal
     renglones: list[RenglonVendedorOut]
+
+
+class CancelacionIn(BaseModel):
+    motivo: str = Field(max_length=200)
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 3:
+            raise PydanticCustomError("motivo_corto", "escribe el motivo (al menos 3 letras)")
+        return v
