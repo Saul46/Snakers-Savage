@@ -59,7 +59,8 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 - `usuarios`: nombre, usuario, hash bcrypt, rol (ADMIN o VENDEDOR), socio (si es ADMIN), ubicación asignada (si es VENDEDOR) y activo.
 - `socios`: Negro y Verde.
 - `modelos`: marca, nombre por color, foto, precio de local y activo.
-- `ubicaciones`: tipo (LOCAL o TIANGUIS), nombre, fecha, estado (abierto o cerrado).
+- `ubicaciones`: **lugares fijos**, el Local y cada tianguis (nombre, tipo LOCAL o TIANGUIS, activa). El vendedor de tianguis se asigna a su lugar una sola vez.
+- `eventos_tianguis` (Fase 4): la venta semanal de un tianguis (ubicación, fecha, estado abierto o cerrado), con su propio inventario.
 - `existencias`: modelo, talla, socio, ubicación y cantidad (≥ 0).
 - `entradas` y `entrada_detalle`: mercancía que llega y su repartición entre Verde y Negro.
 - `traspasos`: Local a tianguis y regreso al cerrar.

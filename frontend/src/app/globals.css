@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/* Paleta Snakers Savage (provisional hasta tener logo y colores oficiales). Oscura, con verde de acento. */
+:root {
+  --brand-bg: #0E0F0E;
+  --brand-surface: #1A1C1A;
+  --brand-raised: #232623;
+  --brand-border: #2E322E;
+  --brand-primary: #2FBF71;
+  --brand-hover: #27A862;
+  --brand-text: #F2F2F2;
+  --brand-muted: #9AA39C;
+  /* Colores de los socios */
+  --socio-negro: #111111;
+  --socio-verde: #2FBF71;
+}
+
+@theme {
+  --color-brand-bg: var(--brand-bg);
+  --color-brand-surface: var(--brand-surface);
+  --color-brand-raised: var(--brand-raised);
+  --color-brand-border: var(--brand-border);
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-text: var(--brand-text);
+  --color-brand-muted: var(--brand-muted);
+  --color-socio-negro: var(--socio-negro);
+  --color-socio-verde: var(--socio-verde);
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-anton), var(--font-archivo), ui-sans-serif, sans-serif;
+
+  --animate-aparecer: aparecer 160ms ease-out;
+  --animate-subir: subir 200ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+
+  @keyframes aparecer {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes subir {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+body {
+  background-color: var(--brand-bg);
+  color: var(--brand-text);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+  color-scheme: dark;
+}
+
+.cifra {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand-primary) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+@layer components {
+  .campo {
+    @apply w-full rounded-xl border border-brand-border bg-brand-bg px-3.5 py-2.5 text-sm text-brand-text placeholder:text-brand-muted/70 transition;
+  }
+  .campo:focus {
+    @apply border-brand-primary outline-none ring-4 ring-brand-primary/15;
+  }
+  .campo:disabled {
+    @apply opacity-60;
+  }
+  .etiqueta {
+    @apply mb-1.5 block text-[13px] font-semibold text-brand-text;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
+  }
+  .btn-primario {
+    @apply bg-brand-primary text-[#06140C] hover:bg-brand-hover;
+  }
+  .btn-neutro {
+    @apply bg-brand-raised text-brand-text border border-brand-border hover:border-brand-muted;
+  }
+  .btn-peligro {
+    @apply bg-red-500/10 text-red-300 hover:bg-red-500/20;
+  }
+  .btn-chico {
+    @apply rounded-lg px-3 py-1.5 text-xs;
+  }
+
+  .tarjeta {
+    @apply rounded-2xl border border-brand-border bg-brand-surface;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

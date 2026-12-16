@@ -1,0 +1,64 @@
+# Producción (servidor compartido con Koala Dreams detrás del proxy Caddy en ~/proxy).
+# En desarrollo `docker compose up` aplica además docker-compose.override.yml.
+# Producción: docker compose -f docker-compose.yml up -d --build
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: tenis_db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-tenis_pos}
+      TZ: America/Mexico_City
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: tenis_api
+    restart: always
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-tenis_pos}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Define JWT_SECRET_KEY en .env}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-}
+      TZ: America/Mexico_City
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      default:
+      proxy:
+        aliases: [tenis-backend]
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ""
+    container_name: tenis_web
+    restart: always
+    environment:
+      TZ: America/Mexico_City
+    networks:
+      default:
+      proxy:
+        aliases: [tenis-frontend]
+
+  respaldos:
+    image: postgres:15-alpine
+    container_name: tenis_respaldos
+    # El script de respaldos (deploy/respaldar.sh) llega en la Fase 5.
+    profiles: ["produccion"]
+
+volumes:
+  postgres_data:
+
+networks:
+  proxy:
+    external: true   # la crea el proxy compartido (~/proxy); arráncalo primero
