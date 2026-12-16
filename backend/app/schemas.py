@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
-from .models import EstadoVenta, MetodoPago, MotivoAsignacion, RolUsuario, TipoUbicacion
+from .models import EstadoEvento, EstadoVenta, MetodoPago, MotivoAsignacion, RolUsuario, TipoUbicacion
 from .tallas import texto_talla, validar_talla
 
 
@@ -498,3 +498,57 @@ class ResumenSociosOut(BaseModel):
     hasta: date
     socios: list[ResumenSocio]
     por_dia: list[DiaResumen]
+
+
+
+# --- Tianguis -----------------------------------------------------------------------------------------------------
+
+
+class TianguisIn(BaseModel):
+    nombre: str = Field(max_length=60)
+
+    @field_validator("nombre")
+    @classmethod
+    def _nombre(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise PydanticCustomError("nombre_corto", "debe tener al menos 2 letras")
+        return v
+
+
+class EventoIn(BaseModel):
+    tianguis_id: int
+    fecha: date
+    precio: Dinero
+    nota: str | None = Field(default=None, max_length=200)
+
+    @field_validator("nota")
+    @classmethod
+    def _nota(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else ""
+        return v or None
+
+
+class EventoCambioIn(BaseModel):
+    precio: Dinero | None = None
+    nota: str | None = Field(default=None, max_length=200)
+
+    @field_validator("nota")
+    @classmethod
+    def _nota(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else ""
+        return v or None
+
+
+class EventoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    tianguis: UbicacionCorta
+    ubicacion: UbicacionCorta
+    fecha: date
+    precio: Decimal
+    estado: EstadoEvento
+    nota: str | None
+    creado_en: datetime
+    cerrado_en: datetime | None
+    pares_en_evento: int = 0
