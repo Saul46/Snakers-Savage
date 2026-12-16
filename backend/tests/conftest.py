@@ -41,10 +41,12 @@ _recrear_bd_test()
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import security  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
 
 ADMIN_PASSWORD = "admin-test-123"
+VENDEDOR_PASSWORD = "vende-123"
 
 
 @pytest.fixture(scope="session")
@@ -56,6 +58,7 @@ def client():
 
 @pytest.fixture(autouse=True)
 def limpiar_datos(client):
+    security._intentos_fallidos.clear()
     yield
 
 
@@ -64,3 +67,39 @@ def db():
     sesion = SessionLocal()
     yield sesion
     sesion.close()
+
+
+def login(client, username: str, password: str) -> dict:
+    res = client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    assert res.status_code == 200, res.text
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+@pytest.fixture
+def admin_headers(client):
+    return login(client, "admin", ADMIN_PASSWORD)
+
+
+@pytest.fixture
+def crear_vendedor(db):
+    """Provisional (Tarea 3): inserta directo en la BD. En la Tarea 4 pasa a usar la API."""
+    from app.models import RolUsuario, Ubicacion, Usuario
+
+    def _crear(username: str = "vendedor_test", password: str = VENDEDOR_PASSWORD) -> int:
+        existente = db.query(Usuario).filter_by(username=username).first()
+        if existente:
+            return existente.id
+        local = db.query(Ubicacion).filter_by(nombre="Local").one()
+        u = Usuario(username=username, nombre="Vendedor Pruebas", password_hash=security.hash_password(password),
+                    rol=RolUsuario.VENDEDOR, ubicacion_id=local.id, activo=True)
+        db.add(u)
+        db.commit()
+        return u.id
+
+    return _crear
+
+
+@pytest.fixture
+def vendedor_headers(client, crear_vendedor):
+    crear_vendedor()
+    return login(client, "vendedor_test", VENDEDOR_PASSWORD)
