@@ -71,8 +71,10 @@ _TIPOS_PROPIOS = {
 
 
 @app.exception_handler(ExistenciaNegativa)
-async def existencia_negativa(_: Request, __: ExistenciaNegativa):
-    return JSONResponse(status_code=409, content={"detail": "Ya no hay existencia suficiente de ese par"})
+async def existencia_negativa(_: Request, exc: ExistenciaNegativa):
+    # SinExistencia trae un mensaje que nombra el par; las demás usan el genérico
+    detalle = str(exc) if type(exc) is not ExistenciaNegativa else "Ya no hay existencia suficiente de ese par"
+    return JSONResponse(status_code=409, content={"detail": detalle})
 
 
 @app.exception_handler(RequestValidationError)
