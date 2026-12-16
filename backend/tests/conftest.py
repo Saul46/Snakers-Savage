@@ -65,7 +65,7 @@ def client():
 def limpiar_datos(client):
     """Cada prueba empieza solo con el admin (activo y con su contraseña original), socios y el Local."""
     sesion = SessionLocal()
-    sesion.execute(text("TRUNCATE modelos RESTART IDENTITY CASCADE"))
+    sesion.execute(text("TRUNCATE entrada_detalle, entradas, existencias, modelos RESTART IDENTITY CASCADE"))
     sesion.execute(text("DELETE FROM usuarios WHERE username <> 'admin'"))
     sesion.execute(text("DELETE FROM ubicaciones WHERE nombre <> 'Local'"))
     sesion.execute(text("UPDATE usuarios SET activo = true, password_hash = :h WHERE username = 'admin'"),
@@ -137,3 +137,14 @@ def crear_modelo(client, admin_headers):
         return res.json()
 
     return _crear
+
+
+def renglones_caja_25(modelo_id: int) -> list[dict]:
+    """Caja de 25 pares en 5 tallas: Negro 13, Verde 12."""
+    return [
+        {"modelo_id": modelo_id, "talla": "4", "total": 5, "negro": 3, "verde": 2},
+        {"modelo_id": modelo_id, "talla": "4.5", "total": 5, "negro": 3, "verde": 2},
+        {"modelo_id": modelo_id, "talla": "5", "total": 5, "negro": 3, "verde": 2},
+        {"modelo_id": modelo_id, "talla": "5.5", "total": 5, "negro": 2, "verde": 3},
+        {"modelo_id": modelo_id, "talla": "6", "total": 5, "negro": 2, "verde": 3},
+    ]

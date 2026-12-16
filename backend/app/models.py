@@ -97,3 +97,56 @@ class Modelo(Base):
     @property
     def foto_url(self) -> str | None:
         return f"/api/v1/fotos/{self.foto}" if self.foto else None
+
+
+class Existencia(Base):
+    """Cuántos pares hay de un modelo y talla, de un socio, en una ubicación. Solo se mueve con
+    services.inventario.sumar_existencia."""
+
+    __tablename__ = "existencias"
+    __table_args__ = (
+        UniqueConstraint("modelo_id", "talla", "socio_id", "ubicacion_id", name="uq_existencia"),
+        CheckConstraint("cantidad >= 0", name="ck_existencia_no_negativa"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"), index=True)
+    talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    ubicacion_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"))
+    cantidad: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Entrada(Base):
+    """Mercancía que llega (siempre al Local) y cómo se repartió entre los socios."""
+
+    __tablename__ = "entradas"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    ubicacion_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"))
+    nota: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    total_pares: Mapped[int] = mapped_column(Integer)
+
+    usuario: Mapped[Usuario] = relationship()
+    ubicacion: Mapped[Ubicacion] = relationship()
+    detalle: Mapped[list["EntradaDetalle"]] = relationship(
+        back_populates="entrada", cascade="all, delete-orphan", order_by="EntradaDetalle.id"
+    )
+
+
+class EntradaDetalle(Base):
+    __tablename__ = "entrada_detalle"
+    __table_args__ = (CheckConstraint("cantidad > 0", name="ck_entrada_detalle_positiva"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entrada_id: Mapped[int] = mapped_column(ForeignKey("entradas.id"), index=True)
+    modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"))
+    talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    cantidad: Mapped[int] = mapped_column(Integer)
+
+    entrada: Mapped[Entrada] = relationship(back_populates="detalle")
+    modelo: Mapped[Modelo] = relationship()
+    socio: Mapped[Socio] = relationship()
