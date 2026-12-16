@@ -120,3 +120,21 @@ def test_socios_solo_admin(client, admin_headers, vendedor_headers):
 
 def test_admin_conserva_password(client):
     login(client, "admin", ADMIN_PASSWORD)
+
+
+def test_restablecer_password_cierra_sesiones_viejas(client, admin_headers, vendedor_headers, vendedor_id):
+    client.put(f"{URL}/{vendedor_id}/password", headers=admin_headers, json={"password_nueva": "otra-5678"})
+    assert client.get("/api/v1/auth/me", headers=vendedor_headers).status_code == 401
+
+
+def test_reactivar_no_revive_tokens_viejos(client, admin_headers, vendedor_headers, vendedor_id):
+    client.delete(f"{URL}/{vendedor_id}", headers=admin_headers)
+    client.post(f"{URL}/{vendedor_id}/activate", headers=admin_headers)
+    assert client.get("/api/v1/auth/me", headers=vendedor_headers).status_code == 401
+    login(client, "vendedor_test", VENDEDOR_PASSWORD)
+
+
+def test_nombre_solo_espacios_422(client, admin_headers, ubicacion_local):
+    r = client.post(URL, headers=admin_headers, json=_nuevo(nombre="   ", ubicacion_id=ubicacion_local))
+    assert r.status_code == 422
+    assert "nombre" in r.json()["detail"]

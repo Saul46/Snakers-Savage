@@ -5,7 +5,8 @@ from .. import schemas
 from ..database import get_db
 from ..models import Usuario
 from ..security import (
-    create_access_token,
+    cerrar_sesiones,
+    emitir_token,
     get_current_user,
     hash_password,
     limpiar_intentos_login,
@@ -35,8 +36,7 @@ def iniciar_sesion(payload: schemas.LoginRequest, request: Request, db: Session 
         raise HTTPException(status_code=401, detail="Usuario o contraseña incorrectos")
 
     limpiar_intentos_login(clave_intentos)
-    token = create_access_token(user_id=user.id, username=user.username, rol=user.rol.value)
-    return {"access_token": token, "token_type": "bearer", "user": user}
+    return {"access_token": emitir_token(user), "token_type": "bearer", "user": user}
 
 
 @router.get("/me", response_model=schemas.UsuarioOut)
@@ -56,5 +56,6 @@ def cambiar_mi_password(
     if payload.password_actual == payload.password_nueva:
         raise HTTPException(status_code=400, detail="La nueva contraseña debe ser distinta a la actual")
     current_user.password_hash = hash_password(payload.password_nueva)
+    cerrar_sesiones(current_user)  # cierra las otras sesiones; esta recibe un token nuevo
     db.commit()
-    return {"detail": "Contraseña actualizada"}
+    return {"detail": "Contraseña actualizada", "access_token": emitir_token(current_user)}

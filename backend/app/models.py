@@ -57,6 +57,8 @@ class Usuario(Base):
     socio_id: Mapped[int | None] = mapped_column(ForeignKey("socios.id"), nullable=True)
     ubicacion_id: Mapped[int | None] = mapped_column(ForeignKey("ubicaciones.id"), nullable=True)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Va dentro del JWT ("ver"). Subirlo invalida todas las sesiones abiertas del usuario.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     socio: Mapped[Socio | None] = relationship()

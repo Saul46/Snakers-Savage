@@ -61,3 +61,16 @@ def test_cambiar_password_ok(client, crear_vendedor):
                       json={"password_actual": VENDEDOR_PASSWORD, "password_nueva": "nueva-1234"})
     assert res.status_code == 200
     login(client, "cambia_pw", "nueva-1234")
+
+
+def test_cambiar_password_cierra_otras_sesiones_y_da_token_nuevo(client, crear_vendedor):
+    from tests.conftest import VENDEDOR_PASSWORD, login
+    crear_vendedor("dos_sesiones")
+    celular = login(client, "dos_sesiones", VENDEDOR_PASSWORD)
+    compu = login(client, "dos_sesiones", VENDEDOR_PASSWORD)
+    res = client.post("/api/v1/auth/change-password", headers=compu,
+                      json={"password_actual": VENDEDOR_PASSWORD, "password_nueva": "nueva-1234"})
+    assert res.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=celular).status_code == 401
+    nuevo = {"Authorization": f"Bearer {res.json()['access_token']}"}
+    assert client.get("/api/v1/auth/me", headers=nuevo).status_code == 200

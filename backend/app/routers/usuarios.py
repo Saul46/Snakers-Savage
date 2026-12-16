@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from .. import schemas
 from ..database import get_db
 from ..models import RolUsuario, Socio, Ubicacion, Usuario
-from ..security import hash_password, require_admin
+from ..security import cerrar_sesiones, hash_password, require_admin
 
 router = APIRouter(prefix="/api/v1/auth/users", tags=["Usuarios"])
 
@@ -58,6 +58,7 @@ def desactivar(user_id: int, db: Session = Depends(get_db), actual: Usuario = De
         if admins_activos <= 1:
             raise HTTPException(status_code=400, detail="Debe quedar al menos un socio activo")
     user.activo = False
+    cerrar_sesiones(user)  # al reactivarlo, sus tokens viejos ya no sirven
     db.commit()
     db.refresh(user)
     return user
@@ -78,5 +79,6 @@ def restablecer_password(
 ):
     user = _obtener(db, user_id)
     user.password_hash = hash_password(payload.password_nueva)
+    cerrar_sesiones(user)
     db.commit()
     return {"detail": "Contraseña restablecida"}

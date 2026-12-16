@@ -36,7 +36,7 @@ backend/                     Python 3.11, FastAPI 0.111, SQLAlchemy 2.0, Pydanti
   app/migraciones.py         upgrade head al arrancar
   app/main.py                lifespan (migraciones → semillas), CORS, 422 en español, headers de seguridad, routers
   app/routers/               salud.py, auth.py (login, me, change-password), usuarios.py (admin de usuarios), catalogos.py
-  app/migrations/versions/   0001_base
+  app/migrations/versions/   0001_base, 0002_token_version
   tests/                     pytest contra tenis_pos_test (se recrea en cada corrida; conftest.py)
 frontend/                    Next.js 16.5.0 (App Router), React 19.3, Tailwind v4, TypeScript, lucide-react
   AGENTS.md                  ¡Next 16 tiene cambios incompatibles! Lee node_modules/next/dist/docs/ antes de usar APIs de Next
@@ -73,20 +73,20 @@ Enums: `RolUsuario` ADMIN|VENDEDOR · `TipoUbicacion` LOCAL|TIANGUIS.
 |---|---|---|
 | `socios` | clave (NEGRO/VERDE, única), nombre | Sembrados al arrancar |
 | `ubicaciones` | nombre (único), tipo, activa | **Lugares fijos**: el Local (sembrado) y cada tianguis. Los eventos semanales de tianguis (con su inventario) serán otra tabla, `eventos_tianguis`, en la Fase 4 |
-| `usuarios` | username (único, minúsculas, sin espacios), nombre, password_hash (bcrypt), rol, socio_id, ubicacion_id, activo, creado_en | CHECK: VENDEDOR tiene ubicación y no tiene socio; ADMIN no tiene ubicación (su socio es opcional: `admin` no tiene). Nunca se borran: se desactivan |
+| `usuarios` | username (único, minúsculas, sin espacios), nombre (≥ 2 letras sin contar espacios), password_hash (bcrypt), rol, socio_id, ubicacion_id, activo, token_version, creado_en | CHECK: VENDEDOR tiene ubicación y no tiene socio; ADMIN no tiene ubicación (su socio es opcional: `admin` no tiene). Nunca se borran: se desactivan |
 
 Dinero (desde la Fase 1): `Numeric(10,2)` ↔ `Decimal`, nunca float.
 
 ## 5. API (`/api/v1`)
 
-Auth: `Authorization: Bearer <JWT>` (HS256, 12 h, payload `sub`=id, `username`, `rol`). Sin token, con un token inválido o con un usuario inactivo → 401.
+Auth: `Authorization: Bearer <JWT>` (HS256, 12 h, payload `sub`=id, `username`, `rol`, `ver`). Sin token, con un token inválido, con un usuario inactivo o con un `ver` distinto de `usuarios.token_version` → 401. `cerrar_sesiones(user)` (security.py) sube la versión: se usa al restablecer o cambiar la contraseña y al desactivar, así que reactivar a alguien no revive sus tokens viejos.
 
 | Método y ruta | Permiso | Qué hace |
 |---|---|---|
 | GET `/health` | público | `{"status":"ok"}`, o 503 si la BD no responde |
 | POST `/auth/login` | público | `{username, password}` → `{access_token, token_type, user}`. 5 fallos por IP y usuario en 15 min → 429 |
 | GET `/auth/me` | usuario | `UsuarioOut` = `{id, username, nombre, rol, activo, socio\|null, ubicacion\|null}` |
-| POST `/auth/change-password` | usuario | `{password_actual, password_nueva ≥ 6}`. Si la actual es errónea, 400 (no 401) |
+| POST `/auth/change-password` | usuario | `{password_actual, password_nueva ≥ 6}` → `{detail, access_token}`: cierra las otras sesiones y devuelve un token nuevo para esta. Si la actual es errónea, 400 (no 401) |
 | GET/POST `/auth/users` | admin | Listar (activos primero) / crear `{username, nombre, password, rol, socio_clave?, ubicacion_id?}`. Username duplicado → 409; ubicación inexistente → 404 |
 | DELETE `/auth/users/{id}` · POST `/auth/users/{id}/activate` | admin | Desactivar / reactivar. No se puede desactivar a uno mismo ni al último ADMIN activo (400) |
 | PUT `/auth/users/{id}/password` | admin | `{password_nueva}` |

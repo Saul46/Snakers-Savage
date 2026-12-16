@@ -31,12 +31,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int, username: str, rol: str) -> str:
+def create_access_token(user_id: int, username: str, rol: str, version: int) -> str:
     ahora = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
         "username": username,
         "rol": rol,
+        "ver": version,
         "exp": ahora + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS),
         "iat": ahora,
     }
@@ -57,15 +58,26 @@ def get_current_user(
     try:
         payload = jwt.decode(credentials.credentials, settings.jwt_secret_key, algorithms=[ALGORITHM])
         user_id = int(payload.get("sub"))
+        version = int(payload.get("ver"))
     except jwt.ExpiredSignatureError:
         raise _no_autorizado("Tu sesión expiró. Vuelve a iniciar sesión.") from None
     except (jwt.InvalidTokenError, ValueError, TypeError):
         raise _no_autorizado("Sesión no válida") from None
 
     user = db.query(Usuario).filter(Usuario.id == user_id, Usuario.activo == True).first()
-    if not user:
+    # Una versión distinta significa que la contraseña cambió o el usuario fue desactivado después de emitir el token
+    if not user or user.token_version != version:
         raise _no_autorizado("Sesión no válida")
     return user
+
+
+def emitir_token(user: Usuario) -> str:
+    return create_access_token(user.id, user.username, user.rol.value, user.token_version)
+
+
+def cerrar_sesiones(user: Usuario) -> None:
+    """Invalida todos los tokens emitidos al usuario (hay que hacer commit después)."""
+    user.token_version = (user.token_version or 0) + 1
 
 
 def require_admin(current_user: Usuario = Depends(get_current_user)) -> Usuario:

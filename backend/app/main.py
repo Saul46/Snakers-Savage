@@ -50,7 +50,7 @@ _MENSAJES_VALIDACION = {
 
 # Errores propios (PydanticCustomError en schemas.py): su mensaje ya está en español
 _TIPOS_PROPIOS = {
-    "username_invalido", "vendedor_sin_ubicacion", "vendedor_con_socio", "admin_con_ubicacion",
+    "username_invalido", "nombre_corto", "vendedor_sin_ubicacion", "vendedor_con_socio", "admin_con_ubicacion",
 }
 
 

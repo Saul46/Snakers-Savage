@@ -55,7 +55,7 @@ USERNAME_PATTERN = r"^[a-z0-9_.]{3,30}$"
 
 class UsuarioCreate(BaseModel):
     username: str = Field(max_length=60)
-    nombre: str = Field(min_length=2, max_length=80)
+    nombre: str = Field(max_length=80)
     password: str = Field(min_length=6, max_length=200)
     rol: RolUsuario
     socio_clave: Literal["NEGRO", "VERDE"] | None = None
@@ -74,7 +74,10 @@ class UsuarioCreate(BaseModel):
     @field_validator("nombre")
     @classmethod
     def _limpiar_nombre(cls, v: str) -> str:
-        return " ".join(v.split())
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise PydanticCustomError("nombre_corto", "debe tener al menos 2 letras")
+        return v
 
     @model_validator(mode="after")
     def _segun_rol(self):
