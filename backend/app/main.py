@@ -79,6 +79,7 @@ _TIPOS_PROPIOS = {
     "talla_invalida",
     "reparto_no_cuadra",
     "renglon_repetido",
+    "renglon_vacio",
     "motivo_corto",
     "vendedor_sin_ubicacion",
     "vendedor_con_socio",

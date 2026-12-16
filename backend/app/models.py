@@ -326,3 +326,36 @@ class EventoTianguis(Base):
 
     tianguis: Mapped[Ubicacion] = relationship(foreign_keys=[tianguis_id])
     ubicacion: Mapped[Ubicacion] = relationship(foreign_keys=[ubicacion_id])
+
+
+class Traspaso(Base):
+    """Pares que se pasan del Local a un evento de tianguis, con su reparto por socio."""
+
+    __tablename__ = "traspasos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    evento_id: Mapped[int] = mapped_column(ForeignKey("eventos_tianguis.id"), index=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    total_pares: Mapped[int] = mapped_column(Integer)
+
+    usuario: Mapped[Usuario] = relationship()
+    detalle: Mapped[list["TraspasoDetalle"]] = relationship(
+        back_populates="traspaso", cascade="all, delete-orphan", order_by="TraspasoDetalle.id"
+    )
+
+
+class TraspasoDetalle(Base):
+    __tablename__ = "traspaso_detalle"
+    __table_args__ = (CheckConstraint("cantidad > 0", name="ck_traspaso_detalle_positiva"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    traspaso_id: Mapped[int] = mapped_column(ForeignKey("traspasos.id"), index=True)
+    modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"))
+    talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    cantidad: Mapped[int] = mapped_column(Integer)
+
+    traspaso: Mapped[Traspaso] = relationship(back_populates="detalle")
+    modelo: Mapped[Modelo] = relationship()
+    socio: Mapped[Socio] = relationship()

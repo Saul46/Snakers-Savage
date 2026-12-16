@@ -9,10 +9,18 @@ from ..models import (
     EstadoEvento,
     EventoTianguis,
     Existencia,
+    Modelo,
     TipoUbicacion,
+    Traspaso,
+    TraspasoDetalle,
     Ubicacion,
     Usuario,
 )
+from ..tallas import texto_talla
+from .asignacion import SinExistencia
+from .inventario import ExistenciaNegativa, socios_por_clave, sumar_existencia, ubicacion_local
+
+NOMBRE_SOCIO = {"NEGRO": "Negro", "VERDE": "Verde"}
 
 
 def _nombre_igual(db: Session, nombre: str, excepto: int | None = None) -> Ubicacion | None:
@@ -143,3 +151,51 @@ def editar_evento(db: Session, evento_id: int, payload: schemas.EventoCambioIn) 
     db.commit()
     db.refresh(evento)
     return evento
+
+
+def traspasar(db: Session, usuario: Usuario, evento_id: int, payload: schemas.TraspasoIn) -> Traspaso:
+    """Pasa pares del Local al evento, por socio. Todo o nada."""
+    try:
+        evento = obtener_evento(db, evento_id, bloquear=True)  # primero el evento, luego las existencias
+        exigir_abierto(evento)
+        ids = {r.modelo_id for r in payload.renglones}
+        modelos = {m.id: m for m in db.scalars(select(Modelo).where(Modelo.id.in_(ids)))}
+        faltantes = sorted(ids - modelos.keys())
+        if faltantes:
+            raise HTTPException(status_code=404, detail=f"No existe el modelo {faltantes[0]}")
+        inactivo = next((m for m in modelos.values() if not m.activo), None)
+        if inactivo:
+            detalle = f"El modelo {inactivo.marca} {inactivo.nombre} está desactivado"
+            raise HTTPException(status_code=422, detail=detalle)
+
+        local = ubicacion_local(db)
+        socios = socios_por_clave(db)
+        traspaso = Traspaso(evento_id=evento.id, usuario_id=usuario.id,
+                            total_pares=sum(r.negro + r.verde for r in payload.renglones))
+        db.add(traspaso)
+        movimientos = [
+            (r, socios[clave], cantidad)
+            for r in payload.renglones
+            for clave, cantidad in (("NEGRO", r.negro), ("VERDE", r.verde))
+            if cantidad
+        ]
+        # Orden global de bloqueo (modelo, talla, socio)
+        for r, socio, cantidad in sorted(movimientos, key=lambda x: (x[0].modelo_id, x[0].talla, x[1].id)):
+            try:
+                sumar_existencia(db, r.modelo_id, r.talla, socio.id, local.id, -cantidad)
+            except ExistenciaNegativa:
+                m = modelos[r.modelo_id]
+                raise SinExistencia(
+                    f"No hay suficientes pares de {m.marca} {m.nombre} talla {texto_talla(r.talla)} "
+                    f"de {NOMBRE_SOCIO[socio.clave]} en el Local"
+                ) from None
+            sumar_existencia(db, r.modelo_id, r.talla, socio.id, evento.ubicacion_id, cantidad)
+            traspaso.detalle.append(
+                TraspasoDetalle(modelo_id=r.modelo_id, talla=r.talla, socio_id=socio.id, cantidad=cantidad)
+            )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(traspaso)
+    return traspaso

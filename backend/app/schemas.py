@@ -552,3 +552,51 @@ class EventoOut(BaseModel):
     creado_en: datetime
     cerrado_en: datetime | None
     pares_en_evento: int = 0
+
+
+class RenglonTraspaso(BaseModel):
+    modelo_id: int
+    talla: Decimal
+    negro: int = Field(ge=0, le=500)
+    verde: int = Field(ge=0, le=500)
+
+    @field_validator("talla", mode="before")
+    @classmethod
+    def _talla(cls, v) -> Decimal:
+        return validar_talla(v)
+
+    @model_validator(mode="after")
+    def _algo(self):
+        if self.negro + self.verde == 0:
+            raise PydanticCustomError(
+                "renglon_vacio", "en la talla {talla} no hay pares que pasar", {"talla": texto_talla(self.talla)}
+            )
+        return self
+
+
+class TraspasoIn(BaseModel):
+    renglones: list[RenglonTraspaso] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _sin_repetidos(self):
+        vistos: set[tuple[int, Decimal]] = set()
+        for r in self.renglones:
+            clave = (r.modelo_id, r.talla)
+            if clave in vistos:
+                raise PydanticCustomError(
+                    "renglon_repetido",
+                    "el modelo {modelo_id} en la talla {talla} viene repetido: júntalo en un solo renglón",
+                    {"modelo_id": r.modelo_id, "talla": texto_talla(r.talla)},
+                )
+            vistos.add(clave)
+        return self
+
+
+class TraspasoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    evento_id: int
+    fecha: datetime
+    usuario: UsuarioCorto
+    total_pares: int
+    detalle: list[EntradaDetalleOut]

@@ -67,7 +67,8 @@ def limpiar_datos(client):
     """Cada prueba empieza solo con el admin (activo y con su contraseña original), socios y el Local."""
     sesion = SessionLocal()
     tablas = (
-        "eventos_tianguis, cortes, venta_renglones, ventas, bitacora, entrada_detalle, entradas, existencias, modelos"
+        "traspaso_detalle, traspasos, eventos_tianguis, cortes, venta_renglones, ventas, bitacora, "
+        "entrada_detalle, entradas, existencias, modelos"
     )
     sesion.execute(text(f"TRUNCATE {tablas} RESTART IDENTITY CASCADE"))
     sesion.execute(text("DELETE FROM usuarios WHERE username <> 'admin'"))
