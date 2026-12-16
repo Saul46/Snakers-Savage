@@ -66,7 +66,10 @@ def client():
 def limpiar_datos(client):
     """Cada prueba empieza solo con el admin (activo y con su contraseña original), socios y el Local."""
     sesion = SessionLocal()
-    tablas = "cortes, venta_renglones, ventas, bitacora, entrada_detalle, entradas, existencias, modelos"
+    tablas = (
+        "traspaso_detalle, traspasos, eventos_tianguis, cortes, venta_renglones, ventas, bitacora, "
+        "entrada_detalle, entradas, existencias, modelos"
+    )
     sesion.execute(text(f"TRUNCATE {tablas} RESTART IDENTITY CASCADE"))
     sesion.execute(text("DELETE FROM usuarios WHERE username <> 'admin'"))
     sesion.execute(text("DELETE FROM ubicaciones WHERE nombre <> 'Local'"))
@@ -183,3 +186,26 @@ def existencias(db, ubicacion_local):
         db.commit()
 
     return _cargar
+
+
+@pytest.fixture
+def crear_tianguis(client, admin_headers):
+    """crear_tianguis("Ecatepec") → id del lugar de tianguis."""
+    def _crear(nombre: str = "Tianguis Ecatepec") -> int:
+        res = client.post("/api/v1/ubicaciones", headers=admin_headers, json={"nombre": nombre})
+        assert res.status_code == 200, res.text
+        return res.json()["id"]
+
+    return _crear
+
+
+@pytest.fixture
+def crear_evento(client, admin_headers):
+    """crear_evento(tianguis_id, fecha="2026-12-20", precio="500") → EventoOut."""
+    def _crear(tianguis_id: int, fecha: str = "2026-12-20", precio: str = "500.00") -> dict:
+        res = client.post("/api/v1/eventos", headers=admin_headers,
+                          json={"tianguis_id": tianguis_id, "fecha": fecha, "precio": precio})
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    return _crear

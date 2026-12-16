@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
-from .models import EstadoVenta, MetodoPago, MotivoAsignacion, RolUsuario, TipoUbicacion
+from .models import EstadoEvento, EstadoVenta, MetodoPago, MotivoAsignacion, RolUsuario, TipoUbicacion
 from .tallas import texto_talla, validar_talla
 
 
@@ -309,6 +309,7 @@ class RenglonVentaIn(BaseModel):
 
 
 class VentaIn(BaseModel):
+    evento_id: int | None = None  # solo para socios: vender en un evento abierto. Al vendedor se le ignora
     metodo_pago: MetodoPago
     modalidad_tarjeta: ModalidadTarjeta | None = None
     total_promocion: Dinero | None = None
@@ -436,7 +437,7 @@ class CorteMioOut(BaseModel):
 
 class FilaCorte(BaseModel):
     usuario: UsuarioCorto
-    ubicacion: UbicacionCorta
+    ubicaciones: list[UbicacionCorta]  # donde vendió ese día, más la de su cierre
     tickets: int
     pares: int
     por_metodo: dict[MetodoPago, TotalMetodo]
@@ -498,3 +499,164 @@ class ResumenSociosOut(BaseModel):
     hasta: date
     socios: list[ResumenSocio]
     por_dia: list[DiaResumen]
+
+
+
+# --- Tianguis -----------------------------------------------------------------------------------------------------
+
+
+class TianguisIn(BaseModel):
+    nombre: str = Field(max_length=60)
+
+    @field_validator("nombre")
+    @classmethod
+    def _nombre(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise PydanticCustomError("nombre_corto", "debe tener al menos 2 letras")
+        return v
+
+
+class EventoIn(BaseModel):
+    tianguis_id: int
+    fecha: date
+    precio: Dinero
+    nota: str | None = Field(default=None, max_length=200)
+
+    @field_validator("nota")
+    @classmethod
+    def _nota(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else ""
+        return v or None
+
+
+class EventoCambioIn(BaseModel):
+    precio: Dinero | None = None
+    nota: str | None = Field(default=None, max_length=200)
+
+    @field_validator("nota")
+    @classmethod
+    def _nota(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else ""
+        return v or None
+
+
+class EventoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    tianguis: UbicacionCorta
+    ubicacion: UbicacionCorta
+    fecha: date
+    precio: Decimal
+    estado: EstadoEvento
+    nota: str | None
+    creado_en: datetime
+    cerrado_en: datetime | None
+    pares_en_evento: int = 0
+
+
+class RenglonTraspaso(BaseModel):
+    modelo_id: int
+    talla: Decimal
+    negro: int = Field(ge=0, le=500)
+    verde: int = Field(ge=0, le=500)
+
+    @field_validator("talla", mode="before")
+    @classmethod
+    def _talla(cls, v) -> Decimal:
+        return validar_talla(v)
+
+    @model_validator(mode="after")
+    def _algo(self):
+        if self.negro + self.verde == 0:
+            raise PydanticCustomError(
+                "renglon_vacio", "en la talla {talla} no hay pares que pasar", {"talla": texto_talla(self.talla)}
+            )
+        return self
+
+
+class TraspasoIn(BaseModel):
+    renglones: list[RenglonTraspaso] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _sin_repetidos(self):
+        vistos: set[tuple[int, Decimal]] = set()
+        for r in self.renglones:
+            clave = (r.modelo_id, r.talla)
+            if clave in vistos:
+                raise PydanticCustomError(
+                    "renglon_repetido",
+                    "el modelo {modelo_id} en la talla {talla} viene repetido: júntalo en un solo renglón",
+                    {"modelo_id": r.modelo_id, "talla": texto_talla(r.talla)},
+                )
+            vistos.add(clave)
+        return self
+
+
+class TraspasoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    evento_id: int
+    fecha: datetime
+    usuario: UsuarioCorto
+    total_pares: int
+    detalle: list[EntradaDetalleOut]
+
+
+
+class EventoLugar(BaseModel):
+    id: int
+    nombre: str
+    precio: Decimal
+
+
+class LugarVentaOut(BaseModel):
+    """Dónde vende quien llama. Sin socios: también lo ve el vendedor."""
+
+    ubicacion: UbicacionCorta
+    evento: EventoLugar | None
+
+
+class CierreEventoOut(BaseModel):
+    evento: EventoOut
+    regresados: dict[str, int]
+
+
+
+class ResumenEventoSocio(BaseModel):
+    llevados: int
+    vendidos: int
+    regresados: int
+    en_evento: int
+    bruto: Decimal
+    comision: Decimal
+    neto: Decimal
+
+
+class ResumenEventoOut(BaseModel):
+    evento: EventoOut
+    por_socio: dict[str, ResumenEventoSocio]
+    tickets: int
+    por_metodo: dict[MetodoPago, TotalMetodo]
+    total: Decimal
+
+
+class TianguisVentas(BaseModel):
+    id: int
+    nombre: str
+    eventos: int
+    pares: int
+    bruto: Decimal
+
+
+class ModeloVentas(BaseModel):
+    modelo: ModeloOut
+    pares: int
+    bruto: Decimal
+
+
+class ReporteTianguisOut(BaseModel):
+    desde: date
+    hasta: date
+    tianguis: list[TianguisVentas]
+    modelos: list[ModeloVentas]

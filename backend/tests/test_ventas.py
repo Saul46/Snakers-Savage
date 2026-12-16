@@ -154,7 +154,7 @@ def test_disponibles_suma_los_dos_socios(client, vendedor_headers, crear_modelo,
     assert d["4"] == 3 and d["8"] == 1 and d["5"] == 0
 
 
-def test_vendedor_tianguis_409(client, admin_headers, crear_modelo, existencias, db):
+def test_vendedor_tianguis_sin_evento_409(client, admin_headers, crear_modelo, existencias, db):
     t = Ubicacion(nombre="Tianguis Prueba", tipo=TipoUbicacion.TIANGUIS, activa=True)
     db.add(t)
     db.commit()
@@ -165,7 +165,7 @@ def test_vendedor_tianguis_409(client, admin_headers, crear_modelo, existencias,
     m = crear_modelo()
     r = client.post(URL, headers=h, json=_venta([{"modelo_id": m["id"], "talla": "4"}]))
     assert r.status_code == 409
-    assert "Fase 4" in r.json()["detail"]
+    assert r.json()["detail"] == "No hay un tianguis abierto en Tianguis Prueba"
 
 
 def test_validaciones_422(client, admin_headers, crear_modelo, existencias):

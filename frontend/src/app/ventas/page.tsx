@@ -6,8 +6,8 @@ import { TicketVenta } from "@/components/TicketVenta";
 import { AlertaError, Campo, Cargando, InsigniaSocio, Modal, Toast, Vacio } from "@/components/ui";
 import { ApiError, api, mensajeError } from "@/lib/api";
 import { formatMXN } from "@/lib/format";
-import { useHoy, useToast } from "@/lib/hooks";
-import type { ClaveSocio, Venta } from "@/lib/types";
+import { useApi, useHoy, useToast } from "@/lib/hooks";
+import type { ClaveSocio, Ubicacion, Venta } from "@/lib/types";
 
 const CADA_MS = 3000;
 const CARGA_INICIAL = 200;
@@ -60,13 +60,17 @@ export default function VentasPage() {
   const [errorCancelar, setErrorCancelar] = useState<string | null>(null);
   const ultimoId = useRef(0);
   const idsConocidos = useRef<Set<number>>(new Set());
+  // "" = todas. Un tianguis incluye las ventas de todos sus eventos (lo resuelve el servidor)
+  const [ubicacionId, setUbicacionId] = useState("");
+  const ubicaciones = useApi<Ubicacion[]>("/ubicaciones");
+  const filtro = ubicacionId ? `&ubicacion_id=${ubicacionId}` : "";
 
   // Carga completa al abrir y al volver a la pestaña; mientras está visible, cada 3 s pide solo las nuevas.
   useEffect(() => {
     let vigente = true;
 
     const cargarTodo = () =>
-      api.get<Venta[]>(`/ventas?limite=${CARGA_INICIAL}`).then(
+      api.get<Venta[]>(`/ventas?limite=${CARGA_INICIAL}${filtro}`).then(
         (datos) => {
           if (!vigente) return;
           ultimoId.current = datos[0]?.id ?? 0;
@@ -80,7 +84,7 @@ export default function VentasPage() {
     const pedirNuevas = () => {
       if (document.visibilityState !== "visible") return;
       const desde = Math.max(0, ultimoId.current - TRASLAPE_IDS);
-      api.get<Venta[]>(`/ventas?despues_de=${desde}&limite=${CARGA_INICIAL}`).then(
+      api.get<Venta[]>(`/ventas?despues_de=${desde}&limite=${CARGA_INICIAL}${filtro}`).then(
         (datos) => {
           if (!vigente) return;
           setError(null);
@@ -107,7 +111,13 @@ export default function VentasPage() {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, []);
+  }, [filtro]);
+
+  function cambiarUbicacion(valor: string) {
+    setUbicacionId(valor);
+    setVentas(null);
+    setNuevas(new Set());
+  }
 
   function abrirCancelar(v: Venta) {
     setCancelando(v);
@@ -145,6 +155,19 @@ export default function VentasPage() {
     <AppShell title="Ventas" subtitle="En vivo: se actualiza cada 3 segundos">
       <Toast toast={toast} onCerrar={cerrar} />
       <div className="mx-auto max-w-3xl space-y-4">
+        <select
+          value={ubicacionId}
+          onChange={(e) => cambiarUbicacion(e.target.value)}
+          aria-label="Lugar"
+          className="campo w-auto min-w-48"
+        >
+          <option value="">Todos los lugares</option>
+          {(ubicaciones.datos ?? []).map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.nombre}
+            </option>
+          ))}
+        </select>
         {resumen && (
           <section className="grid grid-cols-2 gap-3" aria-label="Resumen de hoy">
             {(["NEGRO", "VERDE"] as ClaveSocio[]).map((clave) => {

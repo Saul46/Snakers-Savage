@@ -7,6 +7,7 @@ from ..database import get_db
 from ..models import RolUsuario, Usuario, Venta
 from ..security import get_current_user, require_admin
 from ..services import ventas as servicio
+from ..services.inventario import ids_de_ubicacion
 
 router = APIRouter(prefix="/api/v1/ventas", tags=["Ventas"])
 
@@ -27,9 +28,22 @@ def registrar(
 
 @router.get("/disponibles", response_model=dict[str, int])
 def disponibles(
-    modelo_id: int = Query(...), db: Session = Depends(get_db), usuario: Usuario = Depends(get_current_user)
+    modelo_id: int = Query(...),
+    evento_id: int | None = None,
+    db: Session = Depends(get_db),
+    usuario: Usuario = Depends(get_current_user),
 ):
-    return servicio.disponibles(db, usuario, modelo_id)
+    return servicio.disponibles(db, usuario, modelo_id, evento_id)
+
+
+@router.get("/lugar", response_model=schemas.LugarVentaOut)
+def lugar(evento_id: int | None = None, db: Session = Depends(get_db), usuario: Usuario = Depends(get_current_user)):
+    """Dónde vende quien llama (el socio puede pedir un evento abierto). La pantalla de vender lo muestra."""
+    ubicacion, evento = servicio.ubicacion_de_venta(db, usuario, evento_id)
+    return {
+        "ubicacion": ubicacion,
+        "evento": {"id": evento.id, "nombre": ubicacion.nombre, "precio": evento.precio} if evento else None,
+    }
 
 
 @router.get("", response_model=list[schemas.VentaOut])
@@ -45,7 +59,7 @@ def feed(
     if despues_de is not None:
         consulta = consulta.filter(Venta.id > despues_de)
     if ubicacion_id is not None:
-        consulta = consulta.filter(Venta.ubicacion_id == ubicacion_id)
+        consulta = consulta.filter(Venta.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
     return consulta.order_by(Venta.id.desc()).limit(limite).all()
 
 

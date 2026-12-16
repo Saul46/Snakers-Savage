@@ -12,6 +12,7 @@ from ..models import (
     Bitacora,
     Entrada,
     EntradaDetalle,
+    EventoTianguis,
     Existencia,
     Modelo,
     Socio,
@@ -24,6 +25,12 @@ from ..tallas import TALLAS, texto_talla
 
 class ExistenciaNegativa(ValueError):
     """No hay pares suficientes. main.py la convierte en 409 con un mensaje en español."""
+
+
+def ids_de_ubicacion(db: Session, ubicacion_id: int) -> list[int]:
+    """El lugar mismo y, si es un tianguis, las ubicaciones de todos sus eventos."""
+    eventos = db.scalars(select(EventoTianguis.ubicacion_id).where(EventoTianguis.tianguis_id == ubicacion_id)).all()
+    return [ubicacion_id, *eventos]
 
 
 def sumar_existencia(db: Session, modelo_id: int, talla: Decimal, socio_id: int, ubicacion_id: int, delta: int) -> int:
@@ -136,7 +143,7 @@ def tabla_inventario(
         .group_by(Existencia.modelo_id, Existencia.talla, Existencia.socio_id)
     )
     if ubicacion_id is not None:
-        consulta = consulta.filter(Existencia.ubicacion_id == ubicacion_id)
+        consulta = consulta.filter(Existencia.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
 
     cantidades: dict[int, dict[str, dict[str, int]]] = {}
     for modelo_id, talla, socio_id, cantidad in consulta.all():
@@ -175,7 +182,17 @@ def ajustar_existencia(db: Session, usuario: Usuario, payload: schemas.AjusteIn)
         raise HTTPException(status_code=404, detail="La ubicación no existe")
     socio = socios_por_clave(db)[payload.socio_clave]
 
+    if ubicacion.tipo == TipoUbicacion.TIANGUIS:
+        raise HTTPException(
+            status_code=422, detail="En un tianguis los pares están en sus eventos: corrige en el evento o en el Local"
+        )
     try:
+        if ubicacion.tipo == TipoUbicacion.EVENTO:
+            # Como venta, traspaso y cierre: primero el evento (que siga abierto), luego las existencias
+            from . import tianguis  # import tardío: tianguis importa este módulo
+
+            evento_id = db.scalar(select(EventoTianguis.id).where(EventoTianguis.ubicacion_id == ubicacion.id))
+            tianguis.exigir_abierto(tianguis.obtener_evento(db, evento_id, bloquear=True))
         # Bloquea la fila (o la crea en 0) para leer la cantidad actual sin carreras
         sumar_existencia(db, modelo.id, payload.talla, socio.id, ubicacion.id, 0)
         fila = (

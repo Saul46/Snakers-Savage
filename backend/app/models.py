@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -31,6 +32,7 @@ class RolUsuario(str, enum.Enum):
 class TipoUbicacion(str, enum.Enum):
     LOCAL = "LOCAL"
     TIANGUIS = "TIANGUIS"
+    EVENTO = "EVENTO"  # la ubicación propia de cada evento de tianguis (no se lista en /ubicaciones)
 
 
 class MetodoPago(str, enum.Enum):
@@ -46,6 +48,11 @@ class MotivoAsignacion(str, enum.Enum):
     ALTERNA = "ALTERNA"
     INICIO_MAS = "INICIO_MAS"
     VOLADO = "VOLADO"
+
+
+class EstadoEvento(str, enum.Enum):
+    ABIERTO = "ABIERTO"
+    CERRADO = "CERRADO"
 
 
 class EstadoVenta(str, enum.Enum):
@@ -64,7 +71,7 @@ class Socio(Base):
 
 
 class Ubicacion(Base):
-    """Lugar fijo de venta: el Local o un tianguis. Los eventos semanales de tianguis llegan en la Fase 4."""
+    """Lugar de venta: el Local, un tianguis (lugar fijo) o la ubicación propia de un evento de tianguis."""
 
     __tablename__ = "ubicaciones"
 
@@ -288,3 +295,67 @@ class Corte(Base):
 
     usuario: Mapped[Usuario] = relationship()
     ubicacion: Mapped[Ubicacion] = relationship()
+
+
+class EventoTianguis(Base):
+    """Un día de tianguis. Tiene su propia ubicación (tipo EVENTO) para su inventario y su alternancia."""
+
+    __tablename__ = "eventos_tianguis"
+    __table_args__ = (
+        UniqueConstraint("tianguis_id", "fecha", name="uq_evento_tianguis_fecha"),
+        CheckConstraint("precio > 0", name="ck_evento_precio_positivo"),
+        Index(
+            "uq_evento_abierto_por_tianguis", "tianguis_id", unique=True,
+            postgresql_where=text("estado = 'ABIERTO'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tianguis_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"))
+    ubicacion_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"), unique=True)
+    fecha: Mapped[date] = mapped_column(Date)
+    precio: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    estado: Mapped[EstadoEvento] = mapped_column(
+        Enum(EstadoEvento, name="estado_evento"), default=EstadoEvento.ABIERTO
+    )
+    nota: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    creado_por_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    cerrado_en: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cerrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+
+    tianguis: Mapped[Ubicacion] = relationship(foreign_keys=[tianguis_id])
+    ubicacion: Mapped[Ubicacion] = relationship(foreign_keys=[ubicacion_id])
+
+
+class Traspaso(Base):
+    """Pares que se pasan del Local a un evento de tianguis, con su reparto por socio."""
+
+    __tablename__ = "traspasos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    evento_id: Mapped[int] = mapped_column(ForeignKey("eventos_tianguis.id"), index=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    total_pares: Mapped[int] = mapped_column(Integer)
+
+    usuario: Mapped[Usuario] = relationship()
+    detalle: Mapped[list["TraspasoDetalle"]] = relationship(
+        back_populates="traspaso", cascade="all, delete-orphan", order_by="TraspasoDetalle.id"
+    )
+
+
+class TraspasoDetalle(Base):
+    __tablename__ = "traspaso_detalle"
+    __table_args__ = (CheckConstraint("cantidad > 0", name="ck_traspaso_detalle_positiva"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    traspaso_id: Mapped[int] = mapped_column(ForeignKey("traspasos.id"), index=True)
+    modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"))
+    talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    cantidad: Mapped[int] = mapped_column(Integer)
+
+    traspaso: Mapped[Traspaso] = relationship(back_populates="detalle")
+    modelo: Mapped[Modelo] = relationship()
+    socio: Mapped[Socio] = relationship()

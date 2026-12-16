@@ -223,11 +223,11 @@ function CortesDelDia() {
         <>
           <ul className="space-y-3">
             {datos.por_vendedor.map((f) => (
-              <li key={`${f.usuario.id}-${f.ubicacion.id}`} className="space-y-3 rounded-xl border border-white/10 p-3">
+              <li key={f.usuario.id} className="space-y-3 rounded-xl border border-white/10 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-bold">{f.usuario.nombre}</p>
-                    <p className="text-xs text-brand-muted">{f.ubicacion.nombre}</p>
+                    <p className="text-xs text-brand-muted">{f.ubicaciones.map((u) => u.nombre).join(" · ")}</p>
                   </div>
                   {f.cierre ? <Diferencia valor={f.cierre.diferencia} /> : <Insignia tono="apagado">Sin cerrar</Insignia>}
                 </div>
