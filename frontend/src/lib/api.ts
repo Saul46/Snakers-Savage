@@ -28,14 +28,15 @@ async function solicitar<T>(metodo: string, ruta: string, cuerpo?: unknown): Pro
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (cuerpo !== undefined) headers.set("Content-Type", "application/json");
+  const esFormulario = cuerpo instanceof FormData;
+  if (cuerpo !== undefined && !esFormulario) headers.set("Content-Type", "application/json");
 
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${PREFIJO}${ruta}`, {
       method: metodo,
       headers,
-      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      body: cuerpo === undefined ? undefined : esFormulario ? cuerpo : JSON.stringify(cuerpo),
     });
   } catch {
     throw new ApiError("No se pudo conectar con el servidor.", 0);
@@ -59,6 +60,12 @@ export const api = {
   post: <T>(ruta: string, cuerpo?: unknown) => solicitar<T>("POST", ruta, cuerpo ?? {}),
   put: <T>(ruta: string, cuerpo: unknown) => solicitar<T>("PUT", ruta, cuerpo),
   del: <T>(ruta: string) => solicitar<T>("DELETE", ruta),
+  /** POST multipart con un solo archivo en `campo`. */
+  subir: <T>(ruta: string, campo: string, archivo: File) => {
+    const form = new FormData();
+    form.append(campo, archivo);
+    return solicitar<T>("POST", ruta, form);
+  },
 };
 
 /** Mensaje legible para mostrar en la UI a partir de cualquier error. */
