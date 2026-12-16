@@ -70,7 +70,7 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 
 ## 4. Fases
 
-### Fase 0. Cimientos
+### Fase 0. Cimientos (terminada en TenisV0.1.1)
 - `git init`, `CLAUDE.md`, `.gitattributes`, `.env.example` y docker compose con su override de desarrollo.
 - FastAPI con `/api/v1/health`, Alembic, errores en español y CORS por variable de entorno.
 - Login con JWT, bcrypt y límite de intentos; roles; usuarios que se desactivan en lugar de borrarse; admin inicial.
@@ -79,7 +79,7 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 
 **Listo cuando:** un socio y un vendedor entran y cada uno ve su propia pantalla de inicio, y verificar.ps1 pasa sin errores.
 
-### Fase 1. Catálogo e inventario
+### Fase 1. Catálogo e inventario (terminada en TenisV0.2.0)
 - CRUD de modelos con foto y de usuarios; se asigna socio o ubicación a cada uno.
 - Entrada de mercancía: modelo, tallas y cantidades, y la repartición Verde/Negro por talla. No se puede guardar si no cuadra.
 - Inventario en tabla: modelos en filas y tallas de 2.5 a 8 en columnas, Negro arriba y Verde abajo, con filtro por ubicación y por socio.
