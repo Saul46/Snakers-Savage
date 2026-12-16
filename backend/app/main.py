@@ -6,13 +6,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import settings
+from .database import SessionLocal
 from .migraciones import aplicar_migraciones
 from .routers import auth, salud
+from .seeds import sembrar
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     aplicar_migraciones()
+    db = SessionLocal()
+    try:
+        sembrar(db)
+    finally:
+        db.close()
     yield
 
 
