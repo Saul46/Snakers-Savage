@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -8,12 +9,13 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .database import SessionLocal
 from .migraciones import aplicar_migraciones
-from .routers import auth, catalogos, salud, usuarios
+from .routers import auth, catalogos, entradas, inventario, modelos, salud, usuarios
 from .seeds import sembrar
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    os.makedirs(settings.media_dir, exist_ok=True)
     aplicar_migraciones()
     db = SessionLocal()
     try:
@@ -46,11 +48,23 @@ _MENSAJES_VALIDACION = {
     "literal_error": "no es una opción válida",
     "int_parsing": "debe ser un número entero",
     "string_type": "debe ser texto",
+    "decimal_parsing": "debe ser un número",
+    "decimal_max_digits": "tiene demasiados dígitos",
+    "decimal_max_places": "admite como máximo {decimal_places} decimales",
 }
 
 # Errores propios (PydanticCustomError en schemas.py): su mensaje ya está en español
 _TIPOS_PROPIOS = {
-    "username_invalido", "nombre_corto", "vendedor_sin_ubicacion", "vendedor_con_socio", "admin_con_ubicacion",
+    "username_invalido",
+    "nombre_corto",
+    "texto_vacio",
+    "talla_invalida",
+    "reparto_no_cuadra",
+    "renglon_repetido",
+    "motivo_corto",
+    "vendedor_sin_ubicacion",
+    "vendedor_con_socio",
+    "admin_con_ubicacion",
 }
 
 
@@ -87,3 +101,8 @@ app.include_router(salud.router)
 app.include_router(auth.router)
 app.include_router(usuarios.router)
 app.include_router(catalogos.router)
+app.include_router(modelos.router)
+app.include_router(modelos.router_fotos)
+app.include_router(entradas.router)
+app.include_router(inventario.router)
+app.include_router(inventario.router_bitacora)

@@ -1,11 +1,14 @@
 """Schemas Pydantic de entrada y salida."""
 import re
+from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from .models import RolUsuario, TipoUbicacion
+from .tallas import texto_talla, validar_talla
 
 
 class LoginRequest(BaseModel):
@@ -93,3 +96,176 @@ class UsuarioCreate(BaseModel):
 
 class PasswordReset(BaseModel):
     password_nueva: str = Field(min_length=6, max_length=200)
+
+
+
+def _texto_limpio(v: str) -> str:
+    v = " ".join(v.split())
+    if not v:
+        raise PydanticCustomError("texto_vacio", "no puede ir vacío")
+    return v
+
+
+class ModeloIn(BaseModel):
+    marca: str = Field(max_length=60)
+    nombre: str = Field(max_length=100)
+    precio_local: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+
+    @field_validator("marca", "nombre")
+    @classmethod
+    def _limpiar(cls, v: str) -> str:
+        return _texto_limpio(v)
+
+
+class ModeloOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    marca: str
+    nombre: str
+    precio_local: Decimal
+    foto_url: str | None
+    activo: bool
+
+
+class _ConTalla(BaseModel):
+    @field_serializer("talla", check_fields=False)
+    def _talla_texto(self, t: Decimal) -> str:
+        return texto_talla(t)
+
+
+class RenglonEntrada(BaseModel):
+    modelo_id: int
+    talla: Decimal
+    total: int = Field(ge=1, le=500)
+    negro: int = Field(ge=0, le=500)
+    verde: int = Field(ge=0, le=500)
+
+    @field_validator("talla", mode="before")
+    @classmethod
+    def _talla(cls, v) -> Decimal:
+        return validar_talla(v)
+
+    @model_validator(mode="after")
+    def _cuadra(self):
+        suma = self.negro + self.verde
+        if suma != self.total:
+            raise PydanticCustomError(
+                "reparto_no_cuadra",
+                "en la talla {talla} el reparto Negro + Verde ({suma}) no da el total ({total})",
+                {"talla": texto_talla(self.talla), "suma": suma, "total": self.total},
+            )
+        return self
+
+
+class EntradaIn(BaseModel):
+    nota: str | None = Field(default=None, max_length=200)
+    renglones: list[RenglonEntrada] = Field(min_length=1, max_length=200)
+
+    @field_validator("nota")
+    @classmethod
+    def _nota(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else ""
+        return v or None
+
+    @model_validator(mode="after")
+    def _sin_repetidos(self):
+        vistos: set[tuple[int, Decimal]] = set()
+        for r in self.renglones:
+            clave = (r.modelo_id, r.talla)
+            if clave in vistos:
+                raise PydanticCustomError(
+                    "renglon_repetido",
+                    "el modelo {modelo_id} en la talla {talla} viene repetido: júntalo en un solo renglón",
+                    {"modelo_id": r.modelo_id, "talla": texto_talla(r.talla)},
+                )
+            vistos.add(clave)
+        return self
+
+
+class UsuarioCorto(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    nombre: str
+
+
+class UbicacionCorta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    nombre: str
+
+
+class SocioCorto(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    clave: str
+    nombre: str
+
+
+class EntradaDetalleOut(_ConTalla):
+    model_config = ConfigDict(from_attributes=True)
+    modelo: ModeloOut
+    talla: Decimal
+    socio: SocioCorto
+    cantidad: int
+
+
+class EntradaOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    fecha: datetime
+    usuario: UsuarioCorto
+    ubicacion: UbicacionCorta
+    nota: str | None
+    total_pares: int
+    detalle: list[EntradaDetalleOut]
+
+
+
+ClaveSocio = Literal["NEGRO", "VERDE"]
+
+
+class CeldaInventario(BaseModel):
+    NEGRO: int
+    VERDE: int
+
+
+class FilaInventario(BaseModel):
+    modelo: ModeloOut
+    celdas: dict[str, CeldaInventario]
+    total_negro: int
+    total_verde: int
+
+
+class AjusteIn(BaseModel):
+    modelo_id: int
+    talla: Decimal
+    socio_clave: ClaveSocio
+    ubicacion_id: int
+    cantidad_nueva: int = Field(ge=0, le=10000)
+    motivo: str = Field(max_length=200)
+
+    @field_validator("talla", mode="before")
+    @classmethod
+    def _talla(cls, v) -> Decimal:
+        return validar_talla(v)
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 3:
+            raise PydanticCustomError("motivo_corto", "escribe el motivo (al menos 3 letras)")
+        return v
+
+
+class AjusteOut(BaseModel):
+    antes: int
+    despues: int
+
+
+class BitacoraOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    fecha: datetime
+    usuario: UsuarioCorto
+    accion: str
+    detalle: dict

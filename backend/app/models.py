@@ -1,8 +1,21 @@
 """Modelos de la base de datos. Todos viven aquí para que Alembic los detecte."""
 import enum
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -63,3 +76,92 @@ class Usuario(Base):
 
     socio: Mapped[Socio | None] = relationship()
     ubicacion: Mapped[Ubicacion | None] = relationship()
+
+
+class Modelo(Base):
+    """Un modelo por color (p. ej. Nike "Cushlon Blanco/Cremita"). No se borra: se desactiva."""
+
+    __tablename__ = "modelos"
+    __table_args__ = (
+        UniqueConstraint("marca", "nombre", name="uq_modelo_marca_nombre"),
+        CheckConstraint("precio_local > 0", name="ck_modelo_precio_positivo"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    marca: Mapped[str] = mapped_column(String(60))
+    nombre: Mapped[str] = mapped_column(String(100))
+    precio_local: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    foto: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    @property
+    def foto_url(self) -> str | None:
+        return f"/api/v1/fotos/{self.foto}" if self.foto else None
+
+
+class Existencia(Base):
+    """Cuántos pares hay de un modelo y talla, de un socio, en una ubicación. Solo se mueve con
+    services.inventario.sumar_existencia."""
+
+    __tablename__ = "existencias"
+    __table_args__ = (
+        UniqueConstraint("modelo_id", "talla", "socio_id", "ubicacion_id", name="uq_existencia"),
+        CheckConstraint("cantidad >= 0", name="ck_existencia_no_negativa"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"), index=True)
+    talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    ubicacion_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"))
+    cantidad: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Entrada(Base):
+    """Mercancía que llega (siempre al Local) y cómo se repartió entre los socios."""
+
+    __tablename__ = "entradas"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    ubicacion_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"))
+    nota: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    total_pares: Mapped[int] = mapped_column(Integer)
+
+    usuario: Mapped[Usuario] = relationship()
+    ubicacion: Mapped[Ubicacion] = relationship()
+    detalle: Mapped[list["EntradaDetalle"]] = relationship(
+        back_populates="entrada", cascade="all, delete-orphan", order_by="EntradaDetalle.id"
+    )
+
+
+class EntradaDetalle(Base):
+    __tablename__ = "entrada_detalle"
+    __table_args__ = (CheckConstraint("cantidad > 0", name="ck_entrada_detalle_positiva"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entrada_id: Mapped[int] = mapped_column(ForeignKey("entradas.id"), index=True)
+    modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"))
+    talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    cantidad: Mapped[int] = mapped_column(Integer)
+
+    entrada: Mapped[Entrada] = relationship(back_populates="detalle")
+    modelo: Mapped[Modelo] = relationship()
+    socio: Mapped[Socio] = relationship()
+
+
+class Bitacora(Base):
+    """Registro de acciones sensibles (ajustes de inventario; en fases siguientes, cancelaciones y cierres)."""
+
+    __tablename__ = "bitacora"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    accion: Mapped[str] = mapped_column(String(40), index=True)
+    detalle: Mapped[dict] = mapped_column(JSONB)
+
+    usuario: Mapped[Usuario] = relationship()

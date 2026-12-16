@@ -28,6 +28,8 @@ services:
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-}
       TZ: America/Mexico_City
+    volumes:
+      - fotos_data:/data/fotos
     depends_on:
       db:
         condition: service_healthy
@@ -58,6 +60,7 @@ services:
 
 volumes:
   postgres_data:
+  fotos_data:
 
 networks:
   proxy:

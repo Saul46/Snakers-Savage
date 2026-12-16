@@ -3,7 +3,9 @@
 Las pruebas corren contra una BD Postgres aparte (`<bd>_test`, se recrea en cada ejecución), nunca contra la real.
 Ejecutar dentro del contenedor de desarrollo:  docker compose exec backend pytest
 """
+import itertools
 import os
+import tempfile
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg2
@@ -25,6 +27,7 @@ assert _NOMBRE_BD_TEST.endswith("_test"), "Por seguridad, la BD de pruebas debe 
 # Debe configurarse ANTES de importar la app (config.py lee el entorno al importarse)
 os.environ["DATABASE_URL"] = _URL_TEST
 os.environ["ADMIN_INITIAL_PASSWORD"] = "admin-test-123"
+os.environ["MEDIA_DIR"] = tempfile.mkdtemp(prefix="fotos_test_")
 os.environ.setdefault("JWT_SECRET_KEY", "clave-solo-para-pruebas-" + "x" * 32)
 
 
@@ -62,6 +65,7 @@ def client():
 def limpiar_datos(client):
     """Cada prueba empieza solo con el admin (activo y con su contraseña original), socios y el Local."""
     sesion = SessionLocal()
+    sesion.execute(text("TRUNCATE bitacora, entrada_detalle, entradas, existencias, modelos RESTART IDENTITY CASCADE"))
     sesion.execute(text("DELETE FROM usuarios WHERE username <> 'admin'"))
     sesion.execute(text("DELETE FROM ubicaciones WHERE nombre <> 'Local'"))
     sesion.execute(text("UPDATE usuarios SET activo = true, password_hash = :h WHERE username = 'admin'"),
@@ -118,3 +122,38 @@ def vendedor_id(crear_vendedor) -> int:
 @pytest.fixture
 def vendedor_headers(client, vendedor_id):
     return login(client, "vendedor_test", VENDEDOR_PASSWORD)
+
+
+_nombres = itertools.count(1)
+
+
+@pytest.fixture
+def crear_modelo(client, admin_headers):
+    def _crear(**cambios) -> dict:
+        datos = {"marca": "Nike", "nombre": f"Cushlon Blanco/Cremita {next(_nombres)}", "precio_local": "1299.00"}
+        datos.update(cambios)
+        res = client.post("/api/v1/modelos", headers=admin_headers, json=datos)
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    return _crear
+
+
+def renglones_caja_25(modelo_id: int) -> list[dict]:
+    """Caja de 25 pares en 5 tallas: Negro 13, Verde 12."""
+    return [
+        {"modelo_id": modelo_id, "talla": "4", "total": 5, "negro": 3, "verde": 2},
+        {"modelo_id": modelo_id, "talla": "4.5", "total": 5, "negro": 3, "verde": 2},
+        {"modelo_id": modelo_id, "talla": "5", "total": 5, "negro": 3, "verde": 2},
+        {"modelo_id": modelo_id, "talla": "5.5", "total": 5, "negro": 2, "verde": 3},
+        {"modelo_id": modelo_id, "talla": "6", "total": 5, "negro": 2, "verde": 3},
+    ]
+
+
+@pytest.fixture
+def entrada_caja_25(client, admin_headers, crear_modelo) -> dict:
+    """Registra la caja de 25 (Negro 13, Verde 12) y devuelve el modelo."""
+    m = crear_modelo()
+    res = client.post("/api/v1/entradas", headers=admin_headers, json={"renglones": renglones_caja_25(m["id"])})
+    assert res.status_code == 200, res.text
+    return m
