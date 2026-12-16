@@ -126,7 +126,12 @@ def subir_foto(
     except FotoInvalida as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
     anterior, modelo.foto = modelo.foto, nuevo
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        borrar_foto(nuevo)  # no dejar un archivo que nadie referencia
+        raise
     borrar_foto(anterior)
     db.refresh(modelo)
     return modelo

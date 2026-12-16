@@ -40,7 +40,13 @@ Decisiones mías (se pueden corregir):
 - La comisión **se le descuenta al dueño del par**. En un ticket con varios pares, la comisión total (con el $1 fijo y el IVA) se reparte en proporción al importe de cada renglón.
 - Cada renglón guarda su precio, su comisión y su neto tal como estaban al momento de la venta.
 
-### 2.4 Fuera de alcance por ahora
+### 2.4 Cobro y cancelación (decididos en la Fase 2; se pueden corregir)
+- Un ticket se paga con **un solo método**: efectivo, tarjeta (contado, 3, 6 o 9 MSI) o transferencia. Si el cliente paga una parte de cada forma, se registran dos tickets. Efectivo y transferencia no llevan comisión.
+- Se cancela el **ticket completo**, nunca un par suelto. Solo los socios cancelan, con un motivo; cada par regresa a su dueño en el lugar donde se vendió.
+- Los socios también venden, siempre desde el Local.
+- Hasta la Fase 4 solo se vende en el Local: un vendedor de tianguis ve un aviso y la API le responde 409.
+
+### 2.5 Fuera de alcance por ahora
 Reparto de gastos semanal, gastos de tianguis, pago a vendedores, cambios y devoluciones, modo sin señal, bodega separada y quién pagó cada compra (se trata como un gasto único).
 
 ## 3. Arquitectura
@@ -52,7 +58,7 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 - **Infraestructura:** Docker Compose. Contenedores `tenis_db`, `tenis_api`, `tenis_web` y `tenis_respaldos`. Alias `tenis-backend:8000` y `tenis-frontend:3000` en la red `proxy`.
 - **Desarrollo:** API en 8001, BD en 5434 y web en 3001.
 - **Producción:** VPS de OVHcloud detrás del Caddy compartido con Koala, en el dominio **tenis-pos.duckdns.org**.
-- **Feed en vivo:** SSE (`/api/v1/ventas/stream`). Si da problemas detrás de Caddy, polling cada 5 s.
+- **Feed en vivo:** la pantalla de ventas consulta cada 3 s solo las ventas nuevas (`GET /ventas?despues_de=<id>`). Se descartó SSE para no mantener conexiones abiertas en el único worker ni pelear con el Caddy compartido.
 - **Concurrencia:** la venta, la asignación y el descuento del inventario van en una sola transacción, con `SELECT ... FOR UPDATE` sobre las filas de existencias del modelo, talla y ubicación.
 
 ### Datos
@@ -87,7 +93,7 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 
 **Listo cuando:** se captura una entrada de 25 pares repartidos 13/12 y la tabla lo muestra bien.
 
-### Fase 2. Ventas
+### Fase 2. Ventas (terminada en TenisV0.3.0)
 - Servicio de asignación (§2.1) con pruebas: solo un socio con existencia, alternancia, inicio por el que tiene más, volado registrado en empate, bloqueo, cancelación y dos ventas simultáneas sin negativos.
 - Pantalla de venta: buscar el modelo, tocar la talla (solo las que hay en su ubicación), agregar al ticket, elegir el método de pago (efectivo, tarjeta con modalidad o transferencia), escribir un total de promoción opcional y guardar.
 - Cálculo de comisión y reparto proporcional (§2.2 y §2.3), con pruebas de la tabla de `comisiones-tarjeta.md`.

@@ -172,3 +172,19 @@ def test_subir_foto_no_bloquea_el_servidor():
     from app.routers.modelos import subir_foto
 
     assert not inspect.iscoroutinefunction(subir_foto)
+
+
+def test_foto_commit_fallido_no_deja_archivo(client, admin_headers, crear_modelo, monkeypatch):
+    import pytest
+    from sqlalchemy.orm import Session
+
+    m = crear_modelo()
+    antes = set(os.listdir(os.environ["MEDIA_DIR"]))
+
+    def _falla(self):
+        raise RuntimeError("commit falló")
+
+    monkeypatch.setattr(Session, "commit", _falla)
+    with pytest.raises(RuntimeError):
+        _subir(client, admin_headers, m["id"], _png(50, 50))
+    assert set(os.listdir(os.environ["MEDIA_DIR"])) == antes

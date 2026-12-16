@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -29,6 +30,26 @@ class RolUsuario(str, enum.Enum):
 class TipoUbicacion(str, enum.Enum):
     LOCAL = "LOCAL"
     TIANGUIS = "TIANGUIS"
+
+
+class MetodoPago(str, enum.Enum):
+    EFECTIVO = "EFECTIVO"
+    TARJETA = "TARJETA"
+    TRANSFERENCIA = "TRANSFERENCIA"
+
+
+class MotivoAsignacion(str, enum.Enum):
+    """Por qué un par vendido quedó a nombre de un socio (PLAN-DESARROLLO §2.1)."""
+
+    UNICO = "UNICO"
+    ALTERNA = "ALTERNA"
+    INICIO_MAS = "INICIO_MAS"
+    VOLADO = "VOLADO"
+
+
+class EstadoVenta(str, enum.Enum):
+    ACTIVA = "ACTIVA"
+    CANCELADA = "CANCELADA"
 
 
 class Socio(Base):
@@ -165,3 +186,83 @@ class Bitacora(Base):
     detalle: Mapped[dict] = mapped_column(JSONB)
 
     usuario: Mapped[Usuario] = relationship()
+
+
+class TasaTarjeta(Base):
+    """Comisión adicional por modalidad de tarjeta (contado y MSI). Se edita sin tocar código."""
+
+    __tablename__ = "tasas_tarjeta"
+    __table_args__ = (CheckConstraint("tasa_msi >= 0 AND tasa_msi < 1", name="ck_tasa_msi_rango"),)
+
+    clave: Mapped[str] = mapped_column(String(10), primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(20))
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+    tasa_msi: Mapped[Decimal] = mapped_column(Numeric(6, 4))
+
+
+class ParametroCobro(Base):
+    """comision_base_pct, cargo_fijo e iva_comision (ver comisiones-tarjeta.md)."""
+
+    __tablename__ = "parametros_cobro"
+
+    clave: Mapped[str] = mapped_column(String(30), primary_key=True)
+    valor: Mapped[Decimal] = mapped_column(Numeric(6, 4))
+
+
+class Venta(Base):
+    """Un ticket. Nunca se borra: se cancela completo (estado CANCELADA)."""
+
+    __tablename__ = "ventas"
+    __table_args__ = (
+        CheckConstraint(
+            "(metodo_pago = 'TARJETA') = (modalidad_tarjeta IS NOT NULL)", name="ck_venta_modalidad_solo_tarjeta"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    ubicacion_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"), index=True)
+    metodo_pago: Mapped[MetodoPago] = mapped_column(Enum(MetodoPago, name="metodo_pago"))
+    modalidad_tarjeta: Mapped[str | None] = mapped_column(ForeignKey("tasas_tarjeta.clave"), nullable=True)
+    total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    total_promocion: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    comision_total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    estado: Mapped[EstadoVenta] = mapped_column(
+        Enum(EstadoVenta, name="estado_venta"), default=EstadoVenta.ACTIVA, index=True
+    )
+    cancelada_en: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancelada_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    motivo_cancelacion: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    usuario: Mapped[Usuario] = relationship(foreign_keys=[usuario_id])
+    cancelada_por: Mapped[Usuario | None] = relationship(foreign_keys=[cancelada_por_id])
+    ubicacion: Mapped[Ubicacion] = relationship()
+    renglones: Mapped[list["VentaRenglon"]] = relationship(
+        back_populates="venta", cascade="all, delete-orphan", order_by="VentaRenglon.id"
+    )
+
+
+class VentaRenglon(Base):
+    """Un par vendido, con su dueño, el motivo de la asignación y el dinero tal como quedó al vender."""
+
+    __tablename__ = "venta_renglones"
+    __table_args__ = (
+        CheckConstraint("precio > 0", name="ck_renglon_precio_positivo"),
+        Index("ix_renglon_modelo_talla_venta", "modelo_id", "talla", "venta_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    venta_id: Mapped[int] = mapped_column(ForeignKey("ventas.id"))
+    modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"))
+    talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    motivo: Mapped[MotivoAsignacion] = mapped_column(Enum(MotivoAsignacion, name="motivo_asignacion"))
+    precio_lista: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    precio: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    comision: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    neto: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+
+    venta: Mapped[Venta] = relationship(back_populates="renglones")
+    modelo: Mapped[Modelo] = relationship()
+    socio: Mapped[Socio] = relationship()

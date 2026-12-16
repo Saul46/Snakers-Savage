@@ -48,6 +48,7 @@ from sqlalchemy import text  # noqa: E402
 from app import security  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
+from app.seeds import sembrar  # noqa: E402
 
 ADMIN_PASSWORD = "admin-test-123"
 VENDEDOR_PASSWORD = "vende-123"
@@ -65,12 +66,17 @@ def client():
 def limpiar_datos(client):
     """Cada prueba empieza solo con el admin (activo y con su contraseña original), socios y el Local."""
     sesion = SessionLocal()
-    sesion.execute(text("TRUNCATE bitacora, entrada_detalle, entradas, existencias, modelos RESTART IDENTITY CASCADE"))
+    tablas = "venta_renglones, ventas, bitacora, entrada_detalle, entradas, existencias, modelos"
+    sesion.execute(text(f"TRUNCATE {tablas} RESTART IDENTITY CASCADE"))
     sesion.execute(text("DELETE FROM usuarios WHERE username <> 'admin'"))
     sesion.execute(text("DELETE FROM ubicaciones WHERE nombre <> 'Local'"))
     sesion.execute(text("UPDATE usuarios SET activo = true, password_hash = :h WHERE username = 'admin'"),
                    {"h": _HASH_ADMIN})
+    # La configuración de cobro vuelve a sus valores sembrados
+    sesion.execute(text("DELETE FROM tasas_tarjeta"))
+    sesion.execute(text("DELETE FROM parametros_cobro"))
     sesion.commit()
+    sembrar(sesion)
     sesion.close()
     security._intentos_fallidos.clear()
     yield
@@ -157,3 +163,23 @@ def entrada_caja_25(client, admin_headers, crear_modelo) -> dict:
     res = client.post("/api/v1/entradas", headers=admin_headers, json={"renglones": renglones_caja_25(m["id"])})
     assert res.status_code == 200, res.text
     return m
+
+
+@pytest.fixture
+def existencias(db, ubicacion_local):
+    """existencias(modelo_id, {"4": (negro, verde)}, ubicacion_id=Local): carga pares con sumar_existencia."""
+    from decimal import Decimal
+
+    from app.models import Socio
+    from app.services.inventario import sumar_existencia
+
+    socios = {s.clave: s.id for s in db.query(Socio).all()}
+
+    def _cargar(modelo_id: int, por_talla: dict[str, tuple[int, int]], ubicacion_id: int | None = None) -> None:
+        for talla, (negro, verde) in por_talla.items():
+            for clave, n in (("NEGRO", negro), ("VERDE", verde)):
+                if n:
+                    sumar_existencia(db, modelo_id, Decimal(talla), socios[clave], ubicacion_id or ubicacion_local, n)
+        db.commit()
+
+    return _cargar

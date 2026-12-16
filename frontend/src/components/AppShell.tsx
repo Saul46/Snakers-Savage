@@ -85,16 +85,16 @@ function BarraInferior() {
               key={ruta.href}
               href={ruta.href}
               aria-current={activo ? "page" : undefined}
-              className="flex min-w-[3.5rem] flex-1 flex-col items-center gap-1 rounded-xl py-1"
+              className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1"
             >
               <span
-                className={`grid h-8 w-12 place-items-center rounded-full transition ${
+                className={`grid h-8 w-10 place-items-center rounded-full transition ${
                   activo ? "bg-brand-primary text-black" : "text-brand-muted"
                 }`}
               >
                 <Icon className="h-[18px] w-[18px]" />
               </span>
-              <span className={`text-[10px] leading-none ${activo ? "font-bold" : "font-medium text-brand-muted"}`}>
+              <span className={`max-w-full truncate text-[10px] leading-none ${activo ? "font-bold" : "font-medium text-brand-muted"}`}>
                 {ruta.labelCorto}
               </span>
             </Link>

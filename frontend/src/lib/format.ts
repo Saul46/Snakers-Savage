@@ -1,4 +1,4 @@
-import type { ClaveSocio, Rol } from "./types";
+import type { ClaveSocio, MetodoPago, ModalidadTarjeta, MotivoAsignacion, Rol } from "./types";
 
 export const NOMBRE_SOCIO: Record<ClaveSocio, string> = { NEGRO: "Negro", VERDE: "Verde" };
 export const NOMBRE_ROL: Record<Rol, string> = { ADMIN: "Socio", VENDEDOR: "Vendedor" };
@@ -22,3 +22,21 @@ const FECHA_HORA = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeS
 export function formatFechaHora(iso: string): string {
   return FECHA_HORA.format(new Date(iso));
 }
+
+export const NOMBRE_METODO: Record<MetodoPago, string> = {
+  EFECTIVO: "Efectivo",
+  TARJETA: "Tarjeta",
+  TRANSFERENCIA: "Transferencia",
+};
+export const NOMBRE_MODALIDAD: Record<ModalidadTarjeta, string> = {
+  regular: "Contado",
+  msi3: "3 MSI",
+  msi6: "6 MSI",
+  msi9: "9 MSI",
+};
+export const NOMBRE_MOTIVO: Record<MotivoAsignacion, string> = {
+  UNICO: "Único",
+  ALTERNA: "Alterna",
+  INICIO_MAS: "Inicio por más",
+  VOLADO: "Volado",
+};

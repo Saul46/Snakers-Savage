@@ -138,12 +138,13 @@ export function Cargando({ filas = 3 }: { filas?: number }) {
   );
 }
 
-type TonoInsignia = "neutro" | "exito" | "apagado";
+type TonoInsignia = "neutro" | "exito" | "apagado" | "peligro";
 
 const ESTILO_INSIGNIA: Record<TonoInsignia, string> = {
   neutro: "bg-brand-raised text-brand-text",
   exito: "bg-brand-primary/15 text-brand-primary",
   apagado: "bg-brand-raised text-brand-muted",
+  peligro: "bg-red-500/15 text-red-400",
 };
 
 export function Insignia({ tono = "neutro", children }: { tono?: TonoInsignia; children: React.ReactNode }) {

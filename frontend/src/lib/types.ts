@@ -110,3 +110,64 @@ export interface Bitacora {
   accion: string;
   detalle: Record<string, string | number>;
 }
+
+// --- Ventas ---------------------------------------------------------------------------------------------------------
+export type MetodoPago = "EFECTIVO" | "TARJETA" | "TRANSFERENCIA";
+export type ModalidadTarjeta = "regular" | "msi3" | "msi6" | "msi9";
+export type MotivoAsignacion = "UNICO" | "ALTERNA" | "INICIO_MAS" | "VOLADO";
+export type EstadoVenta = "ACTIVA" | "CANCELADA";
+
+/** Pares disponibles por talla ("4", "4.5"…) en el lugar del usuario, ya sumados los dos socios. */
+export type Disponibles = Record<string, number>;
+
+export interface VentaIn {
+  metodo_pago: MetodoPago;
+  modalidad_tarjeta: ModalidadTarjeta | null;
+  total_promocion: string | null;
+  renglones: { modelo_id: number; talla: string; precio: string | null }[];
+}
+
+/** Lo que recibe el vendedor: sin socio, comisión ni neto. */
+export interface VentaVendedor {
+  id: number;
+  fecha: string;
+  metodo_pago: MetodoPago;
+  modalidad_tarjeta: ModalidadTarjeta | null;
+  total: string;
+  renglones: { modelo: Modelo; talla: string; precio: string }[];
+}
+
+export interface RenglonVenta {
+  id: number;
+  modelo: Modelo;
+  talla: string;
+  socio: Pick<Socio, "clave" | "nombre">;
+  motivo: MotivoAsignacion;
+  precio_lista: string;
+  precio: string;
+  comision: string;
+  neto: string;
+}
+
+/** Lo que recibe un socio. */
+export interface Venta {
+  id: number;
+  fecha: string;
+  usuario: { id: number; nombre: string };
+  ubicacion: { id: number; nombre: string };
+  metodo_pago: MetodoPago;
+  modalidad_tarjeta: ModalidadTarjeta | null;
+  total: string;
+  total_promocion: string | null;
+  comision_total: string;
+  estado: EstadoVenta;
+  cancelada_en: string | null;
+  cancelada_por: { id: number; nombre: string } | null;
+  motivo_cancelacion: string | null;
+  renglones: RenglonVenta[];
+}
+
+export interface ConfigCobro {
+  parametros: Record<string, string>;
+  tasas: { clave: ModalidadTarjeta; nombre: string; tasa_msi: string }[];
+}

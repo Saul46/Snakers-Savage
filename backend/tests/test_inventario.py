@@ -116,3 +116,37 @@ def test_sumar_existencia_resta_y_no_baja_de_cero(db, entrada_caja_25, ubicacion
     with pytest.raises(ExistenciaNegativa):
         sumar_existencia(db, entrada_caja_25["id"], Decimal("8"), verde, ubicacion_local, -1)
     db.rollback()
+
+
+def test_sumar_existencia_fk_invalida_no_es_negativa(db, ubicacion_local):
+    from decimal import Decimal
+
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models import Socio
+    from app.services.inventario import ExistenciaNegativa, sumar_existencia
+
+    negro = db.query(Socio).filter_by(clave="NEGRO").one().id
+    with pytest.raises(IntegrityError) as info:
+        sumar_existencia(db, 9999, Decimal("4"), negro, ubicacion_local, 1)
+    assert not isinstance(info.value, ExistenciaNegativa)
+    db.rollback()
+
+
+def test_existencia_negativa_es_409(client):
+    from app.main import app
+    from app.services.inventario import ExistenciaNegativa
+
+    ruta = "/api/v1/_prueba_existencia_negativa"
+
+    def _falla():
+        raise ExistenciaNegativa("La existencia no puede quedar en negativo")
+
+    app.add_api_route(ruta, _falla)
+    try:
+        r = client.get(ruta)
+    finally:
+        app.router.routes = [x for x in app.router.routes if getattr(x, "path", None) != ruta]
+    assert r.status_code == 409
+    assert r.json()["detail"] == "Ya no hay existencia suficiente de ese par"
