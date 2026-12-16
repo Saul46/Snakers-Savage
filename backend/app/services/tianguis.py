@@ -19,7 +19,13 @@ from ..models import (
 )
 from ..tallas import texto_talla
 from .asignacion import SinExistencia
-from .inventario import ExistenciaNegativa, socios_por_clave, sumar_existencia, ubicacion_local
+from .inventario import (  # noqa: F401  (ids_de_ubicacion se usa desde aquí en pruebas y routers)
+    ExistenciaNegativa,
+    ids_de_ubicacion,
+    socios_por_clave,
+    sumar_existencia,
+    ubicacion_local,
+)
 
 NOMBRE_SOCIO = {"NEGRO": "Negro", "VERDE": "Verde"}
 
@@ -68,12 +74,6 @@ def cambiar_activa(db: Session, ubicacion_id: int, activa: bool) -> Ubicacion:
     db.commit()
     db.refresh(u)
     return u
-
-
-def ids_de_ubicacion(db: Session, ubicacion_id: int) -> list[int]:
-    """El lugar mismo y, si es un tianguis, las ubicaciones de todos sus eventos."""
-    eventos = db.scalars(select(EventoTianguis.ubicacion_id).where(EventoTianguis.tianguis_id == ubicacion_id)).all()
-    return [ubicacion_id, *eventos]
 
 
 def evento_abierto(db: Session, tianguis_id: int, bloquear: bool = False) -> EventoTianguis | None:

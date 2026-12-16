@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models import Corte, EstadoVenta, TasaTarjeta, Venta, VentaRenglon
 from ..tallas import texto_talla
+from .inventario import ids_de_ubicacion
 from .reportes import limites_dia, resumen_socios
 
 PESOS = '"$"#,##0.00'
@@ -77,7 +78,7 @@ def _hoja_ventas(hoja, db: Session, desde: date, hasta: date, ubicacion_id: int 
         .filter(Venta.fecha >= inicio, Venta.fecha < fin)
     )
     if ubicacion_id is not None:
-        consulta = consulta.filter(Venta.ubicacion_id == ubicacion_id)
+        consulta = consulta.filter(Venta.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
     for r in consulta.order_by(Venta.fecha, Venta.id, VentaRenglon.id).all():
         v = r.venta
         hoja.append([
@@ -102,7 +103,7 @@ def _hoja_cortes(hoja, db: Session, desde: date, hasta: date, ubicacion_id: int 
         .filter(Corte.fecha >= desde, Corte.fecha <= hasta)
     )
     if ubicacion_id is not None:
-        consulta = consulta.filter(Corte.ubicacion_id == ubicacion_id)
+        consulta = consulta.filter(Corte.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
     for k in consulta.order_by(Corte.fecha, Corte.id).all():
         hoja.append([
             k.fecha, k.usuario.nombre, k.ubicacion.nombre, k.efectivo_esperado, k.efectivo_contado, k.diferencia,

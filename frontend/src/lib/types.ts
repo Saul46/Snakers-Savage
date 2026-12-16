@@ -222,7 +222,8 @@ export interface CorteMio {
 
 export interface FilaCorte {
   usuario: { id: number; nombre: string };
-  ubicacion: { id: number; nombre: string };
+  /** Donde vendió ese día, más la de su cierre. */
+  ubicaciones: { id: number; nombre: string }[];
   tickets: number;
   pares: number;
   por_metodo: Record<MetodoPago, TotalMetodo>;
@@ -236,5 +237,5 @@ export interface FilaCorte {
 export interface CorteDia {
   fecha: string;
   por_vendedor: FilaCorte[];
-  totales: Omit<FilaCorte, "usuario" | "ubicacion" | "cierre" | "vendido_despues_del_cierre">;
+  totales: Omit<FilaCorte, "usuario" | "ubicaciones" | "cierre" | "vendido_despues_del_cierre">;
 }

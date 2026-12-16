@@ -6,7 +6,7 @@ from .. import schemas
 from ..database import get_db
 from ..models import EstadoEvento, EventoTianguis, Traspaso, TraspasoDetalle, Usuario
 from ..security import require_admin
-from ..services import tianguis
+from ..services import reportes, tianguis
 from ..services.inventario import tabla_inventario
 
 router = APIRouter(prefix="/api/v1/eventos", tags=["Tianguis"])
@@ -84,3 +84,9 @@ def inventario(
 def cerrar(evento_id: int, db: Session = Depends(get_db), usuario: Usuario = Depends(require_admin)):
     evento, regresados = tianguis.cerrar_evento(db, usuario, evento_id)
     return {"evento": tianguis.evento_out(db, evento), "regresados": regresados}
+
+
+@router.get("/{evento_id}/resumen", response_model=schemas.ResumenEventoOut)
+def resumen(evento_id: int, db: Session = Depends(get_db), _: Usuario = Depends(require_admin)):
+    evento = tianguis.obtener_evento(db, evento_id)
+    return {"evento": tianguis.evento_out(db, evento), **reportes.resumen_evento(db, evento)}

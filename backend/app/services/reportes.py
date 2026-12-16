@@ -11,15 +11,20 @@ from ..models import (
     Bitacora,
     Corte,
     EstadoVenta,
+    EventoTianguis,
+    Existencia,
     MetodoPago,
+    Modelo,
     RolUsuario,
     Socio,
+    Traspaso,
+    TraspasoDetalle,
     Ubicacion,
     Usuario,
     Venta,
     VentaRenglon,
 )
-from .inventario import ubicacion_local
+from .inventario import ids_de_ubicacion, ubicacion_local
 
 CERO = Decimal("0.00")
 
@@ -39,10 +44,10 @@ def _metodos_vacios() -> dict:
     return {m: {"tickets": 0, "pares": 0, "total": CERO} for m in MetodoPago}
 
 
-def _fila_vacia(usuario: Usuario, ubicacion: Ubicacion) -> dict:
+def _fila_vacia(usuario: Usuario) -> dict:
     return {
         "usuario": usuario,
-        "ubicacion": ubicacion,
+        "ubicaciones": [],
         "tickets": 0,
         "pares": 0,
         "por_metodo": _metodos_vacios(),
@@ -70,16 +75,23 @@ def _ventas_del_dia(db: Session, fecha: date, ubicacion_id: int | None, usuario_
         .order_by(Venta.id)
     )
     if ubicacion_id is not None:
-        consulta = consulta.where(Venta.ubicacion_id == ubicacion_id)
+        consulta = consulta.where(Venta.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
     if usuario_id is not None:
         consulta = consulta.where(Venta.usuario_id == usuario_id)
     return db.execute(consulta).all()
 
 
+def _anotar_lugar(fila: dict, ubicacion: Ubicacion) -> None:
+    if all(u.id != ubicacion.id for u in fila["ubicaciones"]):
+        fila["ubicaciones"].append(ubicacion)
+
+
 def corte_del_dia(db: Session, fecha: date, ubicacion_id: int | None = None, usuario_id: int | None = None) -> dict:
-    filas: dict[tuple[int, int], dict] = {}
+    """Una fila por usuario: cada quien cierra una sola caja al día, venda en el Local, su tianguis o un evento."""
+    filas: dict[int, dict] = {}
     for venta, pares in _ventas_del_dia(db, fecha, ubicacion_id, usuario_id):
-        fila = filas.setdefault((venta.usuario_id, venta.ubicacion_id), _fila_vacia(venta.usuario, venta.ubicacion))
+        fila = filas.setdefault(venta.usuario_id, _fila_vacia(venta.usuario))
+        _anotar_lugar(fila, venta.ubicacion)
         if venta.estado == EstadoVenta.CANCELADA:
             fila["canceladas"]["tickets"] += 1
             fila["canceladas"]["total"] += venta.total
@@ -97,15 +109,16 @@ def corte_del_dia(db: Session, fecha: date, ubicacion_id: int | None = None, usu
         Corte.fecha == fecha
     )
     if ubicacion_id is not None:
-        cierres = cierres.filter(Corte.ubicacion_id == ubicacion_id)
+        cierres = cierres.filter(Corte.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
     if usuario_id is not None:
         cierres = cierres.filter(Corte.usuario_id == usuario_id)
     for cierre in cierres.all():
-        fila = filas.setdefault((cierre.usuario_id, cierre.ubicacion_id), _fila_vacia(cierre.usuario, cierre.ubicacion))
+        fila = filas.setdefault(cierre.usuario_id, _fila_vacia(cierre.usuario))
+        _anotar_lugar(fila, cierre.ubicacion)
         fila["cierre"] = cierre
         fila["vendido_despues_del_cierre"] = fila["por_metodo"][MetodoPago.EFECTIVO]["total"] - cierre.efectivo_esperado
 
-    por_vendedor = sorted(filas.values(), key=lambda f: (f["ubicacion"].nombre, f["usuario"].nombre))
+    por_vendedor = sorted(filas.values(), key=lambda f: f["usuario"].nombre)
     totales = {
         "tickets": 0, "pares": 0, "por_metodo": _metodos_vacios(), "total": CERO, "comision": CERO,
         "canceladas": {"tickets": 0, "total": CERO},
@@ -227,7 +240,7 @@ def resumen_socios(db: Session, desde: date, hasta: date, ubicacion_id: int | No
         .group_by(dia, VentaRenglon.socio_id)
     )
     if ubicacion_id is not None:
-        consulta = consulta.where(Venta.ubicacion_id == ubicacion_id)
+        consulta = consulta.where(Venta.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
 
     socios = db.query(Socio).order_by(Socio.id).all()
     clave_de = {s.id: s.clave for s in socios}
@@ -251,4 +264,108 @@ def resumen_socios(db: Session, desde: date, hasta: date, ubicacion_id: int | No
         "hasta": hasta,
         "socios": [{"clave": s.clave, "nombre": s.nombre, **totales[s.clave]} for s in socios],
         "por_dia": [{"fecha": f, "socios": c} for f, c in dias.items()],
+    }
+
+
+def resumen_evento(db: Session, evento: EventoTianguis) -> dict:
+    """Por socio: llevados = vendidos + regresados + en_evento (salvo cancelaciones después del cierre)."""
+    socios = db.query(Socio).order_by(Socio.id).all()
+    clave_de = {s.id: s.clave for s in socios}
+    por_socio = {
+        s.clave: {"llevados": 0, "vendidos": 0, "regresados": 0, "en_evento": 0, **_cifras_vacias()} for s in socios
+    }
+    del_evento = Venta.ubicacion_id == evento.ubicacion_id
+    llevados = db.execute(
+        select(TraspasoDetalle.socio_id, func.sum(TraspasoDetalle.cantidad))
+        .join(Traspaso, Traspaso.id == TraspasoDetalle.traspaso_id)
+        .where(Traspaso.evento_id == evento.id)
+        .group_by(TraspasoDetalle.socio_id)
+    ).all()
+    for socio_id, cantidad in llevados:
+        por_socio[clave_de[socio_id]]["llevados"] = int(cantidad)
+    vendidos = db.execute(
+        select(
+            VentaRenglon.socio_id,
+            func.count(VentaRenglon.id),
+            func.sum(VentaRenglon.precio),
+            func.sum(VentaRenglon.comision),
+            func.sum(VentaRenglon.neto),
+        )
+        .join(Venta, Venta.id == VentaRenglon.venta_id)
+        .where(del_evento, Venta.estado == EstadoVenta.ACTIVA)
+        .group_by(VentaRenglon.socio_id)
+    ).all()
+    for socio_id, pares, bruto, comision, neto in vendidos:
+        c = por_socio[clave_de[socio_id]]
+        c.update(vendidos=pares, pares=pares, bruto=bruto, comision=comision, neto=neto)
+    quedan = db.execute(
+        select(Existencia.socio_id, func.sum(Existencia.cantidad))
+        .where(Existencia.ubicacion_id == evento.ubicacion_id)
+        .group_by(Existencia.socio_id)
+    ).all()
+    for socio_id, cantidad in quedan:
+        por_socio[clave_de[socio_id]]["en_evento"] = int(cantidad)
+    cierre = db.scalar(
+        select(Bitacora)
+        .where(Bitacora.accion == "CIERRE_EVENTO", Bitacora.detalle["evento_id"].as_integer() == evento.id)
+        .order_by(Bitacora.id.desc())
+    )
+    if cierre is not None:
+        for clave, cantidad in cierre.detalle["regresados"].items():
+            por_socio[clave]["regresados"] = cantidad
+
+    pares = (
+        select(VentaRenglon.venta_id, func.count(VentaRenglon.id).label("pares"))
+        .group_by(VentaRenglon.venta_id)
+        .subquery()
+    )
+    por_metodo = _metodos_vacios()
+    tickets, total = 0, CERO
+    for metodo, n, cuantos, suma in db.execute(
+        select(Venta.metodo_pago, func.count(Venta.id), func.sum(pares.c.pares), func.sum(Venta.total))
+        .join(pares, pares.c.venta_id == Venta.id)
+        .where(del_evento, Venta.estado == EstadoVenta.ACTIVA)
+        .group_by(Venta.metodo_pago)
+    ).all():
+        por_metodo[metodo] = {"tickets": n, "pares": int(cuantos), "total": suma}
+        tickets += n
+        total += suma
+    return {"por_socio": por_socio, "tickets": tickets, "por_metodo": por_metodo, "total": total}
+
+
+def reporte_tianguis(db: Session, desde: date, hasta: date) -> dict:
+    """Qué tianguis y qué modelos venden más en los eventos (ventas activas del rango)."""
+    validar_rango(desde, hasta)
+    inicio, _ = limites_dia(desde)
+    _, fin = limites_dia(hasta)
+    base = (
+        select()
+        .select_from(VentaRenglon)
+        .join(Venta, Venta.id == VentaRenglon.venta_id)
+        .join(EventoTianguis, EventoTianguis.ubicacion_id == Venta.ubicacion_id)
+        .where(Venta.estado == EstadoVenta.ACTIVA, Venta.fecha >= inicio, Venta.fecha < fin)
+    )
+    pares, bruto = func.count(VentaRenglon.id).label("pares"), func.sum(VentaRenglon.precio).label("bruto")
+    tianguis = db.execute(
+        base.add_columns(
+            Ubicacion.id, Ubicacion.nombre, func.count(func.distinct(EventoTianguis.id)), pares, bruto
+        )
+        .join(Ubicacion, Ubicacion.id == EventoTianguis.tianguis_id)
+        .group_by(Ubicacion.id, Ubicacion.nombre)
+        .order_by(pares.desc(), Ubicacion.nombre)
+    ).all()
+    modelos = db.execute(
+        base.add_columns(VentaRenglon.modelo_id, pares, bruto)
+        .group_by(VentaRenglon.modelo_id)
+        .order_by(pares.desc(), bruto.desc(), VentaRenglon.modelo_id)
+        .limit(10)
+    ).all()
+    por_id = {m.id: m for m in db.scalars(select(Modelo).where(Modelo.id.in_([m[0] for m in modelos])))}
+    return {
+        "desde": desde,
+        "hasta": hasta,
+        "tianguis": [
+            {"id": i, "nombre": n, "eventos": e, "pares": p, "bruto": b} for i, n, e, p, b in tianguis
+        ],
+        "modelos": [{"modelo": por_id[m], "pares": p, "bruto": b} for m, p, b in modelos],
     }

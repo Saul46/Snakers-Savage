@@ -437,7 +437,7 @@ class CorteMioOut(BaseModel):
 
 class FilaCorte(BaseModel):
     usuario: UsuarioCorto
-    ubicacion: UbicacionCorta
+    ubicaciones: list[UbicacionCorta]  # donde vendió ese día, más la de su cierre
     tickets: int
     pares: int
     por_metodo: dict[MetodoPago, TotalMetodo]
@@ -620,3 +620,43 @@ class LugarVentaOut(BaseModel):
 class CierreEventoOut(BaseModel):
     evento: EventoOut
     regresados: dict[str, int]
+
+
+
+class ResumenEventoSocio(BaseModel):
+    llevados: int
+    vendidos: int
+    regresados: int
+    en_evento: int
+    bruto: Decimal
+    comision: Decimal
+    neto: Decimal
+
+
+class ResumenEventoOut(BaseModel):
+    evento: EventoOut
+    por_socio: dict[str, ResumenEventoSocio]
+    tickets: int
+    por_metodo: dict[MetodoPago, TotalMetodo]
+    total: Decimal
+
+
+class TianguisVentas(BaseModel):
+    id: int
+    nombre: str
+    eventos: int
+    pares: int
+    bruto: Decimal
+
+
+class ModeloVentas(BaseModel):
+    modelo: ModeloOut
+    pares: int
+    bruto: Decimal
+
+
+class ReporteTianguisOut(BaseModel):
+    desde: date
+    hasta: date
+    tianguis: list[TianguisVentas]
+    modelos: list[ModeloVentas]

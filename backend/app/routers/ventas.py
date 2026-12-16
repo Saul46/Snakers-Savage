@@ -7,6 +7,7 @@ from ..database import get_db
 from ..models import RolUsuario, Usuario, Venta
 from ..security import get_current_user, require_admin
 from ..services import ventas as servicio
+from ..services.inventario import ids_de_ubicacion
 
 router = APIRouter(prefix="/api/v1/ventas", tags=["Ventas"])
 
@@ -58,7 +59,7 @@ def feed(
     if despues_de is not None:
         consulta = consulta.filter(Venta.id > despues_de)
     if ubicacion_id is not None:
-        consulta = consulta.filter(Venta.ubicacion_id == ubicacion_id)
+        consulta = consulta.filter(Venta.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
     return consulta.order_by(Venta.id.desc()).limit(limite).all()
 
 

@@ -28,6 +28,14 @@ def por_socio(
     return reportes.resumen_socios(db, desde, hasta, ubicacion_id)
 
 
+@router.get("/tianguis", response_model=schemas.ReporteTianguisOut)
+def por_tianguis(
+    desde: date, hasta: date, db: Session = Depends(get_db), _: Usuario = Depends(require_admin)
+):
+    """Qué tianguis y qué modelos venden más en los eventos del rango (máximo 366 días)."""
+    return reportes.reporte_tianguis(db, desde, hasta)
+
+
 @router.get("/excel")
 def excel(
     desde: date,
