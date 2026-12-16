@@ -1,8 +1,20 @@
 """Modelos de la base de datos. Todos viven aquí para que Alembic los detecte."""
 import enum
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -63,3 +75,25 @@ class Usuario(Base):
 
     socio: Mapped[Socio | None] = relationship()
     ubicacion: Mapped[Ubicacion | None] = relationship()
+
+
+class Modelo(Base):
+    """Un modelo por color (p. ej. Nike "Cushlon Blanco/Cremita"). No se borra: se desactiva."""
+
+    __tablename__ = "modelos"
+    __table_args__ = (
+        UniqueConstraint("marca", "nombre", name="uq_modelo_marca_nombre"),
+        CheckConstraint("precio_local > 0", name="ck_modelo_precio_positivo"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    marca: Mapped[str] = mapped_column(String(60))
+    nombre: Mapped[str] = mapped_column(String(100))
+    precio_local: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    foto: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    @property
+    def foto_url(self) -> str | None:
+        return f"/api/v1/fotos/{self.foto}" if self.foto else None

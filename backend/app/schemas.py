@@ -1,5 +1,6 @@
 """Schemas Pydantic de entrada y salida."""
 import re
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -93,3 +94,32 @@ class UsuarioCreate(BaseModel):
 
 class PasswordReset(BaseModel):
     password_nueva: str = Field(min_length=6, max_length=200)
+
+
+
+def _texto_limpio(v: str) -> str:
+    v = " ".join(v.split())
+    if not v:
+        raise PydanticCustomError("texto_vacio", "no puede ir vacío")
+    return v
+
+
+class ModeloIn(BaseModel):
+    marca: str = Field(max_length=60)
+    nombre: str = Field(max_length=100)
+    precio_local: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+
+    @field_validator("marca", "nombre")
+    @classmethod
+    def _limpiar(cls, v: str) -> str:
+        return _texto_limpio(v)
+
+
+class ModeloOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    marca: str
+    nombre: str
+    precio_local: Decimal
+    foto_url: str | None
+    activo: bool

@@ -15,7 +15,7 @@ ARG INSTALL_DEV=false
 RUN if [ "$INSTALL_DEV" = "true" ]; then pip install --no-cache-dir -r /code/requirements-dev.txt; fi
 
 # Usuario sin privilegios para ejecutar la API
-RUN useradd --create-home --uid 1000 tenis
+RUN useradd --create-home --uid 1000 tenis && mkdir -p /data/fotos && chown tenis:tenis /data/fotos
 COPY --chown=tenis:tenis ./alembic.ini ./pyproject.toml /code/
 COPY --chown=tenis:tenis ./app /code/app
 USER tenis

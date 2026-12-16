@@ -9,6 +9,7 @@ class Settings:
     jwt_secret_key: str
     admin_initial_password: str | None
     frontend_origins: list[str]
+    media_dir: str
 
 
 def _cargar() -> Settings:
@@ -24,6 +25,7 @@ def _cargar() -> Settings:
         jwt_secret_key=jwt_secret_key,
         admin_initial_password=os.getenv("ADMIN_INITIAL_PASSWORD") or None,
         frontend_origins=origenes,
+        media_dir=os.getenv("MEDIA_DIR", "/data/fotos"),
     )
 
 
