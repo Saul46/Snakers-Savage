@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from .. import schemas
 from ..models import (
+    Bitacora,
     EstadoEvento,
     EventoTianguis,
     Existencia,
@@ -199,3 +200,36 @@ def traspasar(db: Session, usuario: Usuario, evento_id: int, payload: schemas.Tr
         raise
     db.refresh(traspaso)
     return traspaso
+
+
+def cerrar_evento(db: Session, usuario: Usuario, evento_id: int) -> tuple[EventoTianguis, dict[str, int]]:
+    """Regresa al Local cada par que quedó en el evento, con su mismo socio, y deja el evento de solo lectura."""
+    try:
+        evento = obtener_evento(db, evento_id, bloquear=True)  # una venta en curso termina antes de seguir
+        exigir_abierto(evento)
+        local = ubicacion_local(db)
+        socios = {s.id: s.clave for s in socios_por_clave(db).values()}
+        quedan = db.execute(
+            select(Existencia.modelo_id, Existencia.talla, Existencia.socio_id, Existencia.cantidad)
+            .where(Existencia.ubicacion_id == evento.ubicacion_id, Existencia.cantidad > 0)
+            .order_by(Existencia.modelo_id, Existencia.talla, Existencia.socio_id)  # orden global de bloqueo
+        ).all()
+        regresados = {"NEGRO": 0, "VERDE": 0}
+        for modelo_id, talla, socio_id, cantidad in quedan:
+            sumar_existencia(db, modelo_id, talla, socio_id, evento.ubicacion_id, -cantidad)
+            sumar_existencia(db, modelo_id, talla, socio_id, local.id, cantidad)
+            regresados[socios[socio_id]] += cantidad
+        evento.estado = EstadoEvento.CERRADO
+        evento.cerrado_en = func.now()
+        evento.cerrado_por_id = usuario.id
+        db.add(Bitacora(usuario_id=usuario.id, accion="CIERRE_EVENTO", detalle={
+            "evento_id": evento.id,
+            "evento": evento.ubicacion.nombre,
+            "regresados": regresados,
+        }))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(evento)
+    return evento, regresados

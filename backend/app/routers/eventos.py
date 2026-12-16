@@ -78,3 +78,9 @@ def inventario(
 ):
     evento = tianguis.obtener_evento(db, evento_id)
     return tabla_inventario(db, evento.ubicacion_id, None, q, True)
+
+
+@router.post("/{evento_id}/cerrar", response_model=schemas.CierreEventoOut)
+def cerrar(evento_id: int, db: Session = Depends(get_db), usuario: Usuario = Depends(require_admin)):
+    evento, regresados = tianguis.cerrar_evento(db, usuario, evento_id)
+    return {"evento": tianguis.evento_out(db, evento), "regresados": regresados}

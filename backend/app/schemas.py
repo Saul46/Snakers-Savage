@@ -309,6 +309,7 @@ class RenglonVentaIn(BaseModel):
 
 
 class VentaIn(BaseModel):
+    evento_id: int | None = None  # solo para socios: vender en un evento abierto. Al vendedor se le ignora
     metodo_pago: MetodoPago
     modalidad_tarjeta: ModalidadTarjeta | None = None
     total_promocion: Dinero | None = None
@@ -600,3 +601,22 @@ class TraspasoOut(BaseModel):
     usuario: UsuarioCorto
     total_pares: int
     detalle: list[EntradaDetalleOut]
+
+
+
+class EventoLugar(BaseModel):
+    id: int
+    nombre: str
+    precio: Decimal
+
+
+class LugarVentaOut(BaseModel):
+    """Dónde vende quien llama. Sin socios: también lo ve el vendedor."""
+
+    ubicacion: UbicacionCorta
+    evento: EventoLugar | None
+
+
+class CierreEventoOut(BaseModel):
+    evento: EventoOut
+    regresados: dict[str, int]

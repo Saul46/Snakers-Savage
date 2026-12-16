@@ -27,9 +27,22 @@ def registrar(
 
 @router.get("/disponibles", response_model=dict[str, int])
 def disponibles(
-    modelo_id: int = Query(...), db: Session = Depends(get_db), usuario: Usuario = Depends(get_current_user)
+    modelo_id: int = Query(...),
+    evento_id: int | None = None,
+    db: Session = Depends(get_db),
+    usuario: Usuario = Depends(get_current_user),
 ):
-    return servicio.disponibles(db, usuario, modelo_id)
+    return servicio.disponibles(db, usuario, modelo_id, evento_id)
+
+
+@router.get("/lugar", response_model=schemas.LugarVentaOut)
+def lugar(evento_id: int | None = None, db: Session = Depends(get_db), usuario: Usuario = Depends(get_current_user)):
+    """Dónde vende quien llama (el socio puede pedir un evento abierto). La pantalla de vender lo muestra."""
+    ubicacion, evento = servicio.ubicacion_de_venta(db, usuario, evento_id)
+    return {
+        "ubicacion": ubicacion,
+        "evento": {"id": evento.id, "nombre": ubicacion.nombre, "precio": evento.precio} if evento else None,
+    }
 
 
 @router.get("", response_model=list[schemas.VentaOut])

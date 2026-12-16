@@ -92,3 +92,186 @@ def test_dos_traspasos_se_suman_e_inventario_del_evento(client, admin_headers, c
 def test_traspasos_vendedor_403(client, vendedor_headers):
     assert client.post(f"{EVENTOS}/1/traspasos", headers=vendedor_headers, json={"renglones": []}).status_code == 403
     assert client.get(f"{EVENTOS}/1/inventario", headers=vendedor_headers).status_code == 403
+
+
+# --- Vender en el evento y cerrarlo ------------------------------------------------------------------------------
+
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+from threading import Barrier  # noqa: E402
+
+from tests.conftest import VENDEDOR_PASSWORD, login  # noqa: E402
+
+VENTAS = "/api/v1/ventas"
+PROHIBIDAS = {"socio", "comision", "comision_total", "neto", "motivo"}
+
+
+def _llaves(obj) -> set[str]:
+    if isinstance(obj, dict):
+        return set(obj) | set().union(*(_llaves(v) for v in obj.values()))
+    if isinstance(obj, list):
+        return set().union(*(_llaves(v) for v in obj)) if obj else set()
+    return set()
+
+
+def _vendedor_de(client, admin_headers, tianguis_id, username="vende_tianguis"):
+    r = client.post("/api/v1/auth/users", headers=admin_headers, json={
+        "username": username, "nombre": "Vendedor Tianguis", "password": VENDEDOR_PASSWORD,
+        "rol": "VENDEDOR", "ubicacion_id": tianguis_id})
+    assert r.status_code == 200, r.text
+    return login(client, username, VENDEDOR_PASSWORD)
+
+
+def _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                   local=(5, 3), llevar=(5, 3), precio="500.00", nombre="Tianguis Ecatepec"):
+    m = crear_modelo(precio_local="1299.00")
+    existencias(m["id"], {"4": local})
+    tid = crear_tianguis(nombre)
+    ev = crear_evento(tid, precio=precio)
+    r = _traspasar(client, admin_headers, ev["id"],
+                   [{"modelo_id": m["id"], "talla": "4", "negro": llevar[0], "verde": llevar[1]}])
+    assert r.status_code == 200, r.text
+    return m, tid, ev
+
+
+def _par(modelo_id, **extra):
+    return {"metodo_pago": "EFECTIVO", "renglones": [{"modelo_id": modelo_id, "talla": "4"}], **extra}
+
+
+def test_vendedor_tianguis_vende_en_su_evento(client, admin_headers, crear_modelo, existencias, crear_tianguis,
+                                             crear_evento, db):
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento)
+    h = _vendedor_de(client, admin_headers, tid)
+    lugar = client.get(f"{VENTAS}/lugar", headers=h).json()
+    assert lugar == {"ubicacion": ev["ubicacion"],
+                     "evento": {"id": ev["id"], "nombre": ev["ubicacion"]["nombre"], "precio": "500.00"}}
+    assert client.get(f"{VENTAS}/disponibles?modelo_id={m['id']}", headers=h).json()["4"] == 8
+    r = client.post(VENTAS, headers=h, json=_par(m["id"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == "500.00" and r.json()["renglones"][0]["precio"] == "500.00"
+    assert not (_llaves(r.json()) & PROHIBIDAS)
+    venta = client.get(f"{VENTAS}/{r.json()['id']}", headers=admin_headers).json()
+    assert venta["ubicacion"]["id"] == ev["ubicacion"]["id"]
+    assert venta["renglones"][0]["precio_lista"] == "500.00"
+    assert client.get(f"{VENTAS}/disponibles?modelo_id={m['id']}", headers=h).json()["4"] == 7
+
+
+def test_alternancia_por_evento(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento):
+    """En el Local ya alterna; el primer par del evento empieza desde cero: el que tiene más (Negro 5 > Verde 3)."""
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                                local=(6, 6), llevar=(5, 3))
+    local = client.post(VENTAS, headers=admin_headers, json=_par(m["id"])).json()  # en el Local: 1 y 3 → Verde
+    assert local["renglones"][0]["motivo"] == "INICIO_MAS"
+    h = _vendedor_de(client, admin_headers, tid)
+    client.post(VENTAS, headers=h, json=_par(m["id"]))
+    renglon = client.get(f"{VENTAS}?ubicacion_id={ev['ubicacion']['id']}", headers=admin_headers).json()[0]
+    assert (renglon["renglones"][0]["socio"]["clave"], renglon["renglones"][0]["motivo"]) == ("NEGRO", "INICIO_MAS")
+
+
+def test_vendedor_sin_evento_abierto_409(client, admin_headers, crear_tianguis, crear_modelo):
+    tid = crear_tianguis("Tianguis Neza")
+    h = _vendedor_de(client, admin_headers, tid)
+    m = crear_modelo()
+    esperado = "No hay un tianguis abierto en Tianguis Neza"
+    for r in (client.post(VENTAS, headers=h, json=_par(m["id"])),
+              client.get(f"{VENTAS}/disponibles?modelo_id={m['id']}", headers=h),
+              client.get(f"{VENTAS}/lugar", headers=h)):
+        assert r.status_code == 409 and r.json()["detail"] == esperado
+
+
+def test_socio_vende_en_evento(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento):
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                                local=(6, 3), llevar=(5, 3))
+    lugar = client.get(f"{VENTAS}/lugar?evento_id={ev['id']}", headers=admin_headers).json()
+    assert lugar["evento"]["id"] == ev["id"]
+    assert client.get(f"{VENTAS}/lugar", headers=admin_headers).json()["evento"] is None
+    assert client.get(f"{VENTAS}/disponibles?modelo_id={m['id']}&evento_id={ev['id']}",
+                      headers=admin_headers).json()["4"] == 8
+    r = client.post(VENTAS, headers=admin_headers, json=_par(m["id"], evento_id=ev["id"]))
+    assert r.status_code == 200 and r.json()["ubicacion"]["id"] == ev["ubicacion"]["id"]
+    assert r.json()["total"] == "500.00"
+    sin = client.post(VENTAS, headers=admin_headers, json=_par(m["id"])).json()
+    assert sin["ubicacion"]["nombre"] == "Local" and sin["total"] == "1299.00"
+    assert client.post(VENTAS, headers=admin_headers, json=_par(m["id"], evento_id=999)).status_code == 404
+
+
+def test_vendedor_no_puede_elegir_otro_evento(client, admin_headers, crear_modelo, existencias, crear_tianguis,
+                                             crear_evento, vendedor_headers):
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                                local=(6, 3), llevar=(5, 3))
+    r = client.post(VENTAS, headers=vendedor_headers, json=_par(m["id"], evento_id=ev["id"]))
+    assert r.status_code == 200
+    venta = client.get(f"{VENTAS}/{r.json()['id']}", headers=admin_headers).json()
+    assert venta["ubicacion"]["nombre"] == "Local"  # el vendedor del Local vende en el Local
+
+
+def test_cerrar_evento_regresa_al_local(client, admin_headers, crear_modelo, existencias, crear_tianguis,
+                                        crear_evento, ubicacion_local, db):
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                                local=(5, 3), llevar=(5, 3))
+    h = _vendedor_de(client, admin_headers, tid)
+    v1 = client.post(VENTAS, headers=h, json=_par(m["id"])).json()
+    client.post(VENTAS, headers=h, json=_par(m["id"]))
+    vendidos = client.get(f"{VENTAS}?ubicacion_id={ev['ubicacion']['id']}", headers=admin_headers).json()
+    por_socio = {"NEGRO": 0, "VERDE": 0}
+    for v in vendidos:
+        por_socio[v["renglones"][0]["socio"]["clave"]] += 1
+    r = client.post(f"{EVENTOS}/{ev['id']}/cerrar", headers=admin_headers)
+    assert r.status_code == 200, r.text
+    regresados = r.json()["regresados"]
+    assert regresados == {"NEGRO": 5 - por_socio["NEGRO"], "VERDE": 3 - por_socio["VERDE"]}
+    assert r.json()["evento"]["estado"] == "CERRADO" and r.json()["evento"]["cerrado_en"]
+    assert r.json()["evento"]["pares_en_evento"] == 0
+    assert _celda(client, admin_headers, ubicacion_local, m["id"], "4") == regresados
+    bit = client.get("/api/v1/bitacora?accion=CIERRE_EVENTO", headers=admin_headers).json()
+    assert bit[0]["detalle"]["evento_id"] == ev["id"] and bit[0]["detalle"]["regresados"] == regresados
+    assert client.post(f"{EVENTOS}/{ev['id']}/cerrar", headers=admin_headers).status_code == 409
+    assert client.post(VENTAS, headers=h, json=_par(m["id"])).status_code == 409
+    assert client.post(VENTAS, headers=admin_headers, json=_par(m["id"], evento_id=ev["id"])).status_code == 409
+    assert _traspasar(client, admin_headers, ev["id"],
+                      [{"modelo_id": m["id"], "talla": "4", "negro": 1, "verde": 0}]).status_code == 409
+    # Cancelar una venta del evento cerrado: el par regresa al Local, no al evento
+    socio = next(v for v in vendidos if v["id"] == v1["id"])["renglones"][0]["socio"]["clave"]
+    c = client.post(f"{VENTAS}/{v1['id']}/cancelar", headers=admin_headers, json={"motivo": "devolución"})
+    assert c.status_code == 200
+    despues = _celda(client, admin_headers, ubicacion_local, m["id"], "4")
+    assert despues[socio] == regresados[socio] + 1
+    assert client.get(f"{EVENTOS}/{ev['id']}", headers=admin_headers).json()["pares_en_evento"] == 0
+
+
+def test_cancelar_en_evento_abierto_regresa_al_evento(client, admin_headers, crear_modelo, existencias,
+                                                     crear_tianguis, crear_evento):
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento)
+    v = client.post(VENTAS, headers=admin_headers, json=_par(m["id"], evento_id=ev["id"])).json()
+    client.post(f"{VENTAS}/{v['id']}/cancelar", headers=admin_headers, json={"motivo": "error"})
+    assert client.get(f"{EVENTOS}/{ev['id']}", headers=admin_headers).json()["pares_en_evento"] == 8
+
+
+def _a_la_vez(client, headers, barrera, metodo, ruta, cuerpo):
+    barrera.wait()
+    return client.request(metodo, ruta, headers=headers, json=cuerpo)
+
+
+def test_cierre_y_venta_al_mismo_tiempo_cuadran(client, admin_headers, crear_modelo, existencias, crear_tianguis,
+                                               crear_evento, ubicacion_local):
+    """Si la venta entra primero, el par no regresa; si el cierre entra primero, la venta da 409. Nunca los dos."""
+    for vuelta in range(3):
+        m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                                    local=(2, 2), llevar=(2, 2), nombre=f"Tianguis {vuelta}")
+        barrera = Barrier(2)
+        venta = ("POST", VENTAS, _par(m["id"], evento_id=ev["id"]))
+        cierre = ("POST", f"{EVENTOS}/{ev['id']}/cerrar", None)
+        with ThreadPoolExecutor(2) as pool:
+            fv = pool.submit(_a_la_vez, client, admin_headers, barrera, *venta)
+            fc = pool.submit(_a_la_vez, client, admin_headers, barrera, *cierre)
+            rv, rc = fv.result(), fc.result()
+        assert rc.status_code == 200, rc.text
+        regresados = sum(rc.json()["regresados"].values())
+        en_local = sum(_celda(client, admin_headers, ubicacion_local, m["id"], "4").values())
+        if rv.status_code == 200:
+            assert regresados == 3 and en_local == 3
+        else:
+            assert rv.status_code == 409 and regresados == 4 and en_local == 4
+
+
+def test_cerrar_vendedor_403(client, vendedor_headers):
+    assert client.post(f"{EVENTOS}/1/cerrar", headers=vendedor_headers).status_code == 403
