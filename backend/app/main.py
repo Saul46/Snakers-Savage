@@ -11,6 +11,7 @@ from .database import SessionLocal
 from .migraciones import aplicar_migraciones
 from .routers import auth, catalogos, entradas, inventario, modelos, salud, usuarios
 from .seeds import sembrar
+from .services.inventario import ExistenciaNegativa
 
 
 @asynccontextmanager
@@ -66,6 +67,11 @@ _TIPOS_PROPIOS = {
     "vendedor_con_socio",
     "admin_con_ubicacion",
 }
+
+
+@app.exception_handler(ExistenciaNegativa)
+async def existencia_negativa(_: Request, __: ExistenciaNegativa):
+    return JSONResponse(status_code=409, content={"detail": "Ya no hay existencia suficiente de ese par"})
 
 
 @app.exception_handler(RequestValidationError)

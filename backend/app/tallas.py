@@ -17,6 +17,6 @@ def validar_talla(v) -> Decimal:
         t = Decimal(str(v))
     except (InvalidOperation, ValueError):
         raise PydanticCustomError("talla_invalida", "no es una talla válida (de 2.5 a 8, de medio en medio)") from None
-    if t not in TALLAS:
+    if not t.is_finite() or t not in TALLAS:
         raise PydanticCustomError("talla_invalida", "no es una talla válida (de 2.5 a 8, de medio en medio)")
     return t.quantize(Decimal("0.1"))

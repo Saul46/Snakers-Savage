@@ -23,7 +23,7 @@ from ..tallas import TALLAS, texto_talla
 
 
 class ExistenciaNegativa(ValueError):
-    pass
+    """No hay pares suficientes. main.py la convierte en 409 con un mensaje en español."""
 
 
 def sumar_existencia(db: Session, modelo_id: int, talla: Decimal, socio_id: int, ubicacion_id: int, delta: int) -> int:
@@ -56,7 +56,10 @@ def sumar_existencia(db: Session, modelo_id: int, talla: Decimal, socio_id: int,
     try:
         with db.begin_nested():
             cantidad = db.execute(stmt).scalar_one_or_none()
-    except IntegrityError:
+    except IntegrityError as e:
+        # Solo el CHECK de no negativos se traduce; una FK inválida u otra regla es un error de verdad
+        if getattr(getattr(e.orig, "diag", None), "constraint_name", None) != "ck_existencia_no_negativa":
+            raise
         raise ExistenciaNegativa("La existencia no puede quedar en negativo") from None
     if cantidad is None:  # se quiso restar de una fila que no existe
         raise ExistenciaNegativa("La existencia no puede quedar en negativo")

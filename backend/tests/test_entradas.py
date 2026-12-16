@@ -118,3 +118,10 @@ def test_listar_entradas_recientes_primero(client, admin_headers, crear_modelo):
     unica = client.get(f"{URL}/{lista[1]['id']}", headers=admin_headers).json()
     assert unica["nota"] == "primera"
     assert client.get(f"{URL}/9999", headers=admin_headers).status_code == 404
+
+
+def test_talla_no_numerica_finita_422(client, admin_headers, crear_modelo):
+    m = crear_modelo()
+    for talla in ("sNaN", "NaN", "Infinity"):
+        r = client.post(URL, headers=admin_headers, json={"renglones": [_renglon(m["id"], talla=talla)]})
+        assert r.status_code == 422, talla
