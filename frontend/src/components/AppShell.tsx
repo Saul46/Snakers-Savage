@@ -68,7 +68,7 @@ function MenuLateral() {
 function BarraInferior() {
   const pathname = usePathname();
   const { esSocio } = useAuth();
-  const rutas = rutasVisibles(esSocio);
+  const rutas = rutasVisibles(esSocio).filter((r) => !r.fueraDeBarra);
   if (rutas.length < 2) return null;
 
   return (
