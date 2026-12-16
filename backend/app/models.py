@@ -1,11 +1,12 @@
 """Modelos de la base de datos. Todos viven aquí para que Alembic los detecte."""
 import enum
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -266,3 +267,24 @@ class VentaRenglon(Base):
     venta: Mapped[Venta] = relationship(back_populates="renglones")
     modelo: Mapped[Modelo] = relationship()
     socio: Mapped[Socio] = relationship()
+
+
+class Corte(Base):
+    """Cierre de caja de un usuario en un día: lo esperado en efectivo, lo que contó y la diferencia."""
+
+    __tablename__ = "cortes"
+    __table_args__ = (UniqueConstraint("usuario_id", "fecha", name="uq_corte_usuario_dia"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    ubicacion_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"))
+    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    efectivo_esperado: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    efectivo_contado: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    diferencia: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    totales: Mapped[dict] = mapped_column(JSONB)  # foto por método de pago al cerrar
+    nota: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    usuario: Mapped[Usuario] = relationship()
+    ubicacion: Mapped[Ubicacion] = relationship()
