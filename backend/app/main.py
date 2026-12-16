@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .database import SessionLocal
 from .migraciones import aplicar_migraciones
-from .routers import auth, salud
+from .routers import auth, catalogos, salud, usuarios
 from .seeds import sembrar
 
 
@@ -48,6 +48,11 @@ _MENSAJES_VALIDACION = {
     "string_type": "debe ser texto",
 }
 
+# Errores propios (PydanticCustomError en schemas.py): su mensaje ya está en español
+_TIPOS_PROPIOS = {
+    "username_invalido", "vendedor_sin_ubicacion", "vendedor_con_socio", "admin_con_ubicacion",
+}
+
 
 @app.exception_handler(RequestValidationError)
 async def errores_validacion_en_espanol(request: Request, exc: RequestValidationError):
@@ -57,7 +62,12 @@ async def errores_validacion_en_espanol(request: Request, exc: RequestValidation
         campo = ".".join(str(p) for p in err.get("loc", []) if p not in ("body", "query", "path"))
         plantilla = _MENSAJES_VALIDACION.get(err.get("type", ""))
         try:
-            texto = plantilla.format(**err.get("ctx", {})) if plantilla else "no es válido"
+            if plantilla:
+                texto = plantilla.format(**err.get("ctx", {}))
+            elif err.get("type", "") in _TIPOS_PROPIOS:
+                texto = err.get("msg", "no es válido")
+            else:
+                texto = "no es válido"
         except (KeyError, IndexError):
             texto = "no es válido"
         mensajes.append(f"'{campo}' {texto}" if campo else texto)
@@ -75,3 +85,5 @@ async def add_security_headers(request: Request, call_next):
 
 app.include_router(salud.router)
 app.include_router(auth.router)
+app.include_router(usuarios.router)
+app.include_router(catalogos.router)

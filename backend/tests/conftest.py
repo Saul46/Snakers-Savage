@@ -40,6 +40,7 @@ def _recrear_bd_test() -> None:
 _recrear_bd_test()
 
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
 
 from app import security  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
@@ -47,6 +48,7 @@ from app.main import app  # noqa: E402
 
 ADMIN_PASSWORD = "admin-test-123"
 VENDEDOR_PASSWORD = "vende-123"
+_HASH_ADMIN = security.hash_password(ADMIN_PASSWORD)
 
 
 @pytest.fixture(scope="session")
@@ -58,6 +60,14 @@ def client():
 
 @pytest.fixture(autouse=True)
 def limpiar_datos(client):
+    """Cada prueba empieza solo con el admin (activo y con su contraseña original), socios y el Local."""
+    sesion = SessionLocal()
+    sesion.execute(text("DELETE FROM usuarios WHERE username <> 'admin'"))
+    sesion.execute(text("DELETE FROM ubicaciones WHERE nombre <> 'Local'"))
+    sesion.execute(text("UPDATE usuarios SET activo = true, password_hash = :h WHERE username = 'admin'"),
+                   {"h": _HASH_ADMIN})
+    sesion.commit()
+    sesion.close()
     security._intentos_fallidos.clear()
     yield
 
@@ -81,25 +91,30 @@ def admin_headers(client):
 
 
 @pytest.fixture
-def crear_vendedor(db):
-    """Provisional (Tarea 3): inserta directo en la BD. En la Tarea 4 pasa a usar la API."""
-    from app.models import RolUsuario, Ubicacion, Usuario
+def ubicacion_local(db) -> int:
+    from app.models import Ubicacion
 
+    return db.query(Ubicacion).filter_by(nombre="Local").one().id
+
+
+@pytest.fixture
+def crear_vendedor(client, admin_headers, ubicacion_local):
     def _crear(username: str = "vendedor_test", password: str = VENDEDOR_PASSWORD) -> int:
-        existente = db.query(Usuario).filter_by(username=username).first()
-        if existente:
-            return existente.id
-        local = db.query(Ubicacion).filter_by(nombre="Local").one()
-        u = Usuario(username=username, nombre="Vendedor Pruebas", password_hash=security.hash_password(password),
-                    rol=RolUsuario.VENDEDOR, ubicacion_id=local.id, activo=True)
-        db.add(u)
-        db.commit()
-        return u.id
+        res = client.post("/api/v1/auth/users", headers=admin_headers, json={
+            "username": username, "nombre": "Vendedor Pruebas", "password": password,
+            "rol": "VENDEDOR", "ubicacion_id": ubicacion_local,
+        })
+        assert res.status_code == 200, res.text
+        return res.json()["id"]
 
     return _crear
 
 
 @pytest.fixture
-def vendedor_headers(client, crear_vendedor):
-    crear_vendedor()
+def vendedor_id(crear_vendedor) -> int:
+    return crear_vendedor()
+
+
+@pytest.fixture
+def vendedor_headers(client, vendedor_id):
     return login(client, "vendedor_test", VENDEDOR_PASSWORD)
