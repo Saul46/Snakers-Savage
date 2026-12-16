@@ -139,3 +139,22 @@ def test_entrada_bloquea_en_el_orden_global(client, admin_headers, crear_modelo,
     ]
     assert client.post("/api/v1/entradas", headers=admin_headers, json={"renglones": renglones}).status_code == 200
     assert llamadas == sorted(llamadas)
+
+
+def test_cancelada_en_usa_la_hora_de_la_bd(client, admin_headers, crear_modelo, existencias, db, monkeypatch):
+    """La hora de cancelación sale del mismo reloj que la de venta (la BD), no del reloj de Python."""
+    from datetime import datetime
+
+    from app.services import ventas
+
+    class _RelojViejo(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2000, 1, 1)
+
+    monkeypatch.setattr(ventas, "datetime", _RelojViejo, raising=False)
+    m = crear_modelo()
+    existencias(m["id"], {"4": (1, 0)})
+    v = client.post(URL, headers=admin_headers, json=_par(m["id"])).json()
+    c = client.post(f"{URL}/{v['id']}/cancelar", headers=admin_headers, json={"motivo": "error"}).json()
+    assert c["cancelada_en"] >= v["fecha"]

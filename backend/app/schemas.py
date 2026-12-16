@@ -1,6 +1,6 @@
 """Schemas Pydantic de entrada y salida."""
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -320,6 +320,10 @@ class VentaIn(BaseModel):
             raise PydanticCustomError("modalidad_requerida", "con tarjeta elige contado o meses sin intereses")
         if self.metodo_pago != MetodoPago.TARJETA and self.modalidad_tarjeta:
             raise PydanticCustomError("modalidad_sin_tarjeta", "la modalidad solo aplica a pagos con tarjeta")
+        if self.total_promocion is not None and self.total_promocion < Decimal("0.01") * len(self.renglones):
+            raise PydanticCustomError(
+                "promocion_insuficiente", "el total de promoción debe dar al menos $0.01 por par"
+            )
         return self
 
 
@@ -385,3 +389,112 @@ class CancelacionIn(BaseModel):
         if len(v) < 3:
             raise PydanticCustomError("motivo_corto", "escribe el motivo (al menos 3 letras)")
         return v
+
+
+# --- Corte de caja ------------------------------------------------------------------------------------------------
+
+
+class TotalMetodo(BaseModel):
+    tickets: int = 0
+    pares: int = 0
+    total: Decimal = Decimal("0.00")
+
+
+class Canceladas(BaseModel):
+    tickets: int = 0
+    total: Decimal = Decimal("0.00")
+
+
+class CorteOut(BaseModel):
+    """Un cierre de caja registrado. No lleva socios ni comisiones: lo puede ver el vendedor."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    fecha: date
+    usuario: UsuarioCorto
+    ubicacion: UbicacionCorta
+    creado_en: datetime
+    efectivo_esperado: Decimal
+    efectivo_contado: Decimal
+    diferencia: Decimal
+    nota: str | None
+
+
+class CorteMioOut(BaseModel):
+    """La caja de hoy de quien la consulta. Sin comisión: también es la vista del vendedor."""
+
+    fecha: date
+    tickets: int
+    pares: int
+    por_metodo: dict[MetodoPago, TotalMetodo]
+    total: Decimal
+    efectivo_esperado: Decimal
+    canceladas: Canceladas
+    cierre: CorteOut | None
+    vendido_despues_del_cierre: Decimal
+
+
+class FilaCorte(BaseModel):
+    usuario: UsuarioCorto
+    ubicacion: UbicacionCorta
+    tickets: int
+    pares: int
+    por_metodo: dict[MetodoPago, TotalMetodo]
+    total: Decimal
+    comision: Decimal
+    canceladas: Canceladas
+    cierre: CorteOut | None
+    vendido_despues_del_cierre: Decimal
+
+
+class TotalesCorte(BaseModel):
+    tickets: int
+    pares: int
+    por_metodo: dict[MetodoPago, TotalMetodo]
+    total: Decimal
+    comision: Decimal
+    canceladas: Canceladas
+
+
+class CorteDiaOut(BaseModel):
+    fecha: date
+    por_vendedor: list[FilaCorte]
+    totales: TotalesCorte
+
+
+class CierreIn(BaseModel):
+    efectivo_contado: Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
+    nota: str | None = Field(default=None, max_length=200)
+
+    @field_validator("nota")
+    @classmethod
+    def _nota(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else ""
+        return v or None
+
+
+# --- Resumen por socio --------------------------------------------------------------------------------------------
+
+
+class CifrasSocio(BaseModel):
+    pares: int
+    bruto: Decimal
+    comision: Decimal
+    neto: Decimal
+
+
+class ResumenSocio(CifrasSocio):
+    clave: str
+    nombre: str
+
+
+class DiaResumen(BaseModel):
+    fecha: date
+    socios: dict[str, CifrasSocio]
+
+
+class ResumenSociosOut(BaseModel):
+    desde: date
+    hasta: date
+    socios: list[ResumenSocio]
+    por_dia: list[DiaResumen]

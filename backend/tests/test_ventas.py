@@ -195,3 +195,12 @@ def test_modelo_desactivado_422_e_inexistente_404(client, admin_headers, crear_m
                        json=_venta([{"modelo_id": m["id"], "talla": "4"}])).status_code == 422
     assert client.post(URL, headers=admin_headers,
                        json=_venta([{"modelo_id": 9999, "talla": "4"}])).status_code == 404
+
+
+def test_promocion_menor_a_un_centavo_por_par_422(client, admin_headers, crear_modelo, existencias):
+    m = crear_modelo()
+    existencias(m["id"], {"4": (3, 0)})
+    par = {"modelo_id": m["id"], "talla": "4"}
+    r = client.post(URL, headers=admin_headers, json=_venta([par, par, par], promo="0.02"))
+    assert r.status_code == 422
+    assert "al menos $0.01 por par" in r.json()["detail"]

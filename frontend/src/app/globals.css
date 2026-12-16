@@ -13,6 +13,9 @@
   /* Colores de los socios */
   --socio-negro: #111111;
   --socio-verde: #2FBF71;
+  /* Barras de gráficas: el negro de marca no se ve sobre el fondo oscuro (validado con la skill dataviz) */
+  --grafica-negro: #8A85E6;
+  --grafica-verde: #27A863;
 }
 
 @theme {
@@ -26,6 +29,8 @@
   --color-brand-muted: var(--brand-muted);
   --color-socio-negro: var(--socio-negro);
   --color-socio-verde: var(--socio-verde);
+  --color-grafica-negro: var(--grafica-negro);
+  --color-grafica-verde: var(--grafica-verde);
 
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-anton), var(--font-archivo), ui-sans-serif, sans-serif;

@@ -66,7 +66,34 @@ export const api = {
     form.append(campo, archivo);
     return solicitar<T>("POST", ruta, form);
   },
+  descargar,
 };
+
+/** GET de un archivo (p. ej. el Excel): lo baja con el token y lo guarda con `nombre`. */
+async function descargar(ruta: string, nombre: string): Promise<void> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${PREFIJO}${ruta}`, { headers });
+  } catch {
+    throw new ApiError("No se pudo conectar con el servidor.", 0);
+  }
+  if (!res.ok) {
+    if (res.status === 401) borrarSesion();
+    const datos = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new ApiError(typeof datos?.detail === "string" ? datos.detail : `Error ${res.status} del servidor.`, res.status);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 /** Mensaje legible para mostrar en la UI a partir de cualquier error. */
 export function mensajeError(err: unknown, porDefecto = "Ocurrió un error inesperado."): string {

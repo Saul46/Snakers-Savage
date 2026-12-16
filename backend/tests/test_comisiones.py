@@ -88,3 +88,11 @@ def test_put_valores_invalidos(client, admin_headers):
 def test_vendedor_no_ve_ni_cambia_config(client, vendedor_headers):
     assert client.get(f"{URL}/cobro", headers=vendedor_headers).status_code == 403
     assert client.put(f"{URL}/tasas/msi3", headers=vendedor_headers, json={"tasa_msi": "0.05"}).status_code == 403
+
+
+def test_parametros_por_clave(client, admin_headers):
+    r = client.put(f"{URL}/parametros/comision_base_pct", headers=admin_headers, json={"valor": "3"})
+    assert r.status_code == 422
+    r = client.put(f"{URL}/parametros/iva_comision", headers=admin_headers, json={"valor": "1"})
+    assert r.status_code == 422 and "menor a 1" in r.json()["detail"]
+    assert client.put(f"{URL}/parametros/cargo_fijo", headers=admin_headers, json={"valor": "5"}).status_code == 200

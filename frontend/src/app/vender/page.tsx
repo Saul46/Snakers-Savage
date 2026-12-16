@@ -8,6 +8,7 @@ import { FotoModelo } from "@/components/FotoModelo";
 import { AlertaError, Campo, Cargando, Segmentado, Toast, Vacio } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, api, mensajeError } from "@/lib/api";
+import { centavos, estimarComision } from "@/lib/cobro";
 import { TALLAS, etiquetaTalla } from "@/lib/constants";
 import { NOMBRE_MODALIDAD, formatMXN } from "@/lib/format";
 import { useApi, useToast } from "@/lib/hooks";
@@ -35,16 +36,6 @@ const MODALIDADES = (Object.keys(NOMBRE_MODALIDAD) as ModalidadTarjeta[]).map((m
 
 const DINERO = /^\d{1,8}(\.\d{1,2})?$/;
 const precioValido = (s: string) => DINERO.test(s.trim()) && Number(s) > 0;
-const centavos = (s: string) => Math.round(Number(s) * 100);
-
-/** Solo para mostrarle al socio una estimación; la comisión real la calcula el servidor. */
-function estimarComision(totalCentavos: number, modalidad: ModalidadTarjeta, cobro: ConfigCobro): number {
-  const p = cobro.parametros;
-  const msi = Number(cobro.tasas.find((t) => t.clave === modalidad)?.tasa_msi ?? 0);
-  const base = Math.round(totalCentavos * Number(p.comision_base_pct) + Number(p.cargo_fijo) * 100);
-  const extra = Math.round(totalCentavos * msi);
-  return base + extra + Math.round((base + extra) * Number(p.iva_comision));
-}
 
 export default function VenderPage() {
   const { user, esSocio } = useAuth();
@@ -64,7 +55,8 @@ export default function VenderPage() {
   const cobro = useApi<ConfigCobro>(esSocio ? "/config/cobro" : null);
 
   const enTicket = (talla: string) => ticket.filter((p) => p.modelo.id === modelo?.id && p.talla === talla).length;
-  const preciosOk = ticket.every((p) => precioValido(p.precio));
+  // Con promoción los precios por par no se usan (y sus campos se bloquean): no deben frenar el cobro
+  const preciosOk = conPromo || ticket.every((p) => precioValido(p.precio));
   const promoOk = !conPromo || precioValido(promo);
   const totalCentavos = conPromo
     ? precioValido(promo) ? centavos(promo) : 0
@@ -93,7 +85,11 @@ export default function VenderPage() {
       metodo_pago: metodo,
       modalidad_tarjeta: metodo === "TARJETA" ? modalidad : null,
       total_promocion: conPromo ? promo.trim() : null,
-      renglones: ticket.map((p) => ({ modelo_id: p.modelo.id, talla: p.talla, precio: p.precio.trim() })),
+      renglones: ticket.map((p) => ({
+        modelo_id: p.modelo.id,
+        talla: p.talla,
+        precio: precioValido(p.precio) ? p.precio.trim() : null,
+      })),
     };
     try {
       const venta = await api.post<VentaVendedor>("/ventas", cuerpo);

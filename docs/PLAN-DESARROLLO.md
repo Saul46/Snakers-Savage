@@ -39,6 +39,7 @@ Decisiones mías (se pueden corregir):
 - Es la misma regla de Koala: 3 % + $1.00 por transacción. Las MSI suman 4.57 % (3 meses), 7.57 % (6) o 11.07 % (9). El IVA de 16 % se cobra sobre la comisión, nunca sobre el importe. Cada parte se redondea half-up a centavos. Las tasas viven en una tabla configurable. Detalle y casos de prueba: `comisiones-tarjeta.md`.
 - La comisión **se le descuenta al dueño del par**. En un ticket con varios pares, la comisión total (con el $1 fijo y el IVA) se reparte en proporción al importe de cada renglón.
 - Cada renglón guarda su precio, su comisión y su neto tal como estaban al momento de la venta.
+- Con tarjeta, un par muy barato puede quedar con neto negativo, porque el cargo fijo se reparte entre los pares; se permite.
 
 ### 2.4 Cobro y cancelación (decididos en la Fase 2; se pueden corregir)
 - Un ticket se paga con **un solo método**: efectivo, tarjeta (contado, 3, 6 o 9 MSI) o transferencia. Si el cliente paga una parte de cada forma, se registran dos tickets. Efectivo y transferencia no llevan comisión.
@@ -46,7 +47,14 @@ Decisiones mías (se pueden corregir):
 - Los socios también venden, siempre desde el Local.
 - Hasta la Fase 4 solo se vende en el Local: un vendedor de tianguis ve un aviso y la API le responde 409.
 
-### 2.5 Fuera de alcance por ahora
+### 2.5 Corte de caja y reportes (decididos en la Fase 3; se pueden corregir)
+- **El corte es por usuario y por día.** El efectivo lo cobra cada quien, así que cada uno cierra su propia caja una vez al día: ve sus ventas de hoy por método de pago, escribe el efectivo que contó y queda guardada la diferencia (contado − esperado). Se puede seguir vendiendo después del cierre; el corte lo muestra aparte.
+- **El vendedor solo ve su caja de hoy**, sin socios ni comisiones. Los socios ven los cortes de cualquier día, por ubicación o por vendedor.
+- **Dashboard:** los dos socios ven a Negro y Verde lado a lado (pares, bruto, comisión y neto) por día, semana de lunes a domingo o mes, con el neto por día en barras. Las ventas canceladas no cuentan.
+- **Excel:** un archivo por rango de fechas (máximo 366 días) con tres hojas: resumen por socio, ventas par por par (canceladas incluidas y marcadas) y cortes. Solo socios.
+- **Tasas de tarjeta:** se editan en Ajustes. Un cambio aplica a las ventas nuevas; las anteriores guardan la comisión con la que se cobraron.
+
+### 2.6 Fuera de alcance por ahora
 Reparto de gastos semanal, gastos de tianguis, pago a vendedores, cambios y devoluciones, modo sin señal, bodega separada y quién pagó cada compra (se trata como un gasto único).
 
 ## 3. Arquitectura
@@ -103,7 +111,7 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 
 **Listo cuando:** pasan las pruebas de asignación y comisiones, y una venta registrada en un celular aparece en el feed de otro en menos de 5 s.
 
-### Fase 3. Corte y dashboard
+### Fase 3. Corte y dashboard (terminada en `TenisV0.4.0`)
 - Corte de caja del día por ubicación y vendedor, con totales por método de pago.
 - Dashboard de cada socio: pares vendidos, bruto, comisión y neto por día, semana o mes. La semana va de lunes a domingo.
 - Exportar a Excel.
