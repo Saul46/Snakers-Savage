@@ -171,3 +171,70 @@ export interface ConfigCobro {
   parametros: Record<string, string>;
   tasas: { clave: ModalidadTarjeta; nombre: string; tasa_msi: string }[];
 }
+
+// --- Reportes y corte -------------------------------------------------------------------------------------------
+export type Periodo = "dia" | "semana" | "mes";
+
+export interface CifrasSocio {
+  pares: number;
+  bruto: string;
+  comision: string;
+  neto: string;
+}
+
+export interface ResumenSocios {
+  desde: string;
+  hasta: string;
+  socios: (CifrasSocio & { clave: ClaveSocio; nombre: string })[];
+  por_dia: { fecha: string; socios: Record<ClaveSocio, CifrasSocio> }[];
+}
+
+export interface TotalMetodo {
+  tickets: number;
+  pares: number;
+  total: string;
+}
+
+export interface Cierre {
+  id: number;
+  fecha: string;
+  usuario: { id: number; nombre: string };
+  ubicacion: { id: number; nombre: string };
+  creado_en: string;
+  efectivo_esperado: string;
+  efectivo_contado: string;
+  diferencia: string;
+  nota: string | null;
+}
+
+/** Mi caja de hoy (también la vista del vendedor: sin comisión). */
+export interface CorteMio {
+  fecha: string;
+  tickets: number;
+  pares: number;
+  por_metodo: Record<MetodoPago, TotalMetodo>;
+  total: string;
+  efectivo_esperado: string;
+  canceladas: { tickets: number; total: string };
+  cierre: Cierre | null;
+  vendido_despues_del_cierre: string;
+}
+
+export interface FilaCorte {
+  usuario: { id: number; nombre: string };
+  ubicacion: { id: number; nombre: string };
+  tickets: number;
+  pares: number;
+  por_metodo: Record<MetodoPago, TotalMetodo>;
+  total: string;
+  comision: string;
+  canceladas: { tickets: number; total: string };
+  cierre: Cierre | null;
+  vendido_despues_del_cierre: string;
+}
+
+export interface CorteDia {
+  fecha: string;
+  por_vendedor: FilaCorte[];
+  totales: Omit<FilaCorte, "usuario" | "ubicacion" | "cierre" | "vendido_despues_del_cierre">;
+}
