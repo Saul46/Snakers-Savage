@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Boxes, Footprints, Home, PackagePlus, Receipt, ShoppingBag, Users } from "lucide-react";
+import { Boxes, Calculator, Footprints, Home, PackagePlus, Receipt, ShoppingBag, Users } from "lucide-react";
 
 export interface RutaNav {
   href: string;
@@ -13,6 +13,7 @@ export interface RutaNav {
 export const RUTAS: RutaNav[] = [
   { href: "/", label: "Resumen", labelCorto: "Inicio", icon: Home, soloSocio: true },
   { href: "/vender", label: "Vender", labelCorto: "Vender", icon: ShoppingBag },
+  { href: "/corte", label: "Corte de caja", labelCorto: "Corte", icon: Calculator },
   { href: "/ventas", label: "Ventas", labelCorto: "Ventas", icon: Receipt, soloSocio: true },
   { href: "/inventario", label: "Inventario", labelCorto: "Inventario", icon: Boxes, soloSocio: true },
   { href: "/entradas", label: "Entradas", labelCorto: "Entradas", icon: PackagePlus, soloSocio: true },
