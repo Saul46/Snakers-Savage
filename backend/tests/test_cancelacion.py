@@ -98,3 +98,44 @@ def test_cancelar_sin_motivo_422(client, admin_headers, crear_modelo, existencia
     for cuerpo in ({}, {"motivo": "  "}, {"motivo": "ab"}):
         r = client.post(f"{URL}/{v['id']}/cancelar", headers=admin_headers, json=cuerpo)
         assert r.status_code == 422, cuerpo
+
+
+def _registrar_llamadas(monkeypatch, modulo):
+    """Envuelve sumar_existencia del módulo para anotar el orden (modelo, talla, socio) en que bloquea filas."""
+    original = modulo.sumar_existencia
+    llamadas = []
+
+    def _espia(db, modelo_id, talla, socio_id, ubicacion_id, delta):
+        llamadas.append((modelo_id, talla, socio_id))
+        return original(db, modelo_id, talla, socio_id, ubicacion_id, delta)
+
+    monkeypatch.setattr(modulo, "sumar_existencia", _espia)
+    return llamadas
+
+
+def test_cancelar_bloquea_en_el_orden_global(client, admin_headers, crear_modelo, existencias, monkeypatch):
+    """Una venta bloquea NEGRO antes que VERDE; cancelar debe hacer lo mismo o las dos se pueden trabar."""
+    from app.services import ventas
+
+    m = crear_modelo()
+    existencias(m["id"], {"4": (1, 2)})
+    par = {"modelo_id": m["id"], "talla": "4"}
+    v = client.post(URL, headers=admin_headers, json={"metodo_pago": "EFECTIVO", "renglones": [par, par]}).json()
+    assert [r["socio"]["clave"] for r in v["renglones"]] == ["VERDE", "NEGRO"]  # inicio por más y luego alterna
+    llamadas = _registrar_llamadas(monkeypatch, ventas)
+    assert client.post(f"{URL}/{v['id']}/cancelar", headers=admin_headers, json={"motivo": "error"}).status_code == 200
+    assert llamadas == sorted(llamadas)
+
+
+def test_entrada_bloquea_en_el_orden_global(client, admin_headers, crear_modelo, monkeypatch):
+    from app.services import inventario
+
+    a, b = crear_modelo(), crear_modelo()
+    llamadas = _registrar_llamadas(monkeypatch, inventario)
+    renglones = [
+        {"modelo_id": b["id"], "talla": "5", "total": 2, "negro": 1, "verde": 1},
+        {"modelo_id": a["id"], "talla": "6", "total": 1, "negro": 1, "verde": 0},
+        {"modelo_id": a["id"], "talla": "4", "total": 1, "negro": 0, "verde": 1},
+    ]
+    assert client.post("/api/v1/entradas", headers=admin_headers, json={"renglones": renglones}).status_code == 200
+    assert llamadas == sorted(llamadas)

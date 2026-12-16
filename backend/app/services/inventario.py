@@ -96,15 +96,18 @@ def registrar_entrada(db: Session, usuario: Usuario, payload: schemas.EntradaIn)
     )
     db.add(entrada)
     try:
-        for r in payload.renglones:
-            for clave, cantidad in (("NEGRO", r.negro), ("VERDE", r.verde)):
-                if cantidad == 0:
-                    continue
-                socio = socios[clave]
-                entrada.detalle.append(
-                    EntradaDetalle(modelo_id=r.modelo_id, talla=r.talla, socio_id=socio.id, cantidad=cantidad)
-                )
-                sumar_existencia(db, r.modelo_id, r.talla, socio.id, local.id, cantidad)
+        # Orden global de bloqueo (modelo, talla, socio), igual que ventas y cancelaciones: así no se traban
+        movimientos = [
+            (r, socios[clave], cantidad)
+            for r in payload.renglones
+            for clave, cantidad in (("NEGRO", r.negro), ("VERDE", r.verde))
+            if cantidad
+        ]
+        for r, socio, cantidad in sorted(movimientos, key=lambda x: (x[0].modelo_id, x[0].talla, x[1].id)):
+            entrada.detalle.append(
+                EntradaDetalle(modelo_id=r.modelo_id, talla=r.talla, socio_id=socio.id, cantidad=cantidad)
+            )
+            sumar_existencia(db, r.modelo_id, r.talla, socio.id, local.id, cantidad)
         db.commit()
     except Exception:
         db.rollback()

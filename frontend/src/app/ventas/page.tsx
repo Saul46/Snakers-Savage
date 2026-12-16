@@ -11,6 +11,18 @@ import type { ClaveSocio, Venta } from "@/lib/types";
 
 const CADA_MS = 3000;
 const CARGA_INICIAL = 200;
+/**
+ * Cada consulta vuelve a pedir las últimas ventas además de las nuevas. El id se asigna al empezar a guardar,
+ * así que una venta lenta puede terminar después de otra con id mayor: sin este traslape el feed la saltaría.
+ */
+const TRASLAPE_IDS = 20;
+
+/** Junta las ventas recibidas con las que ya había: las recibidas reemplazan a las de su mismo id. */
+function juntar(prev: Venta[], recibidas: Venta[]): Venta[] {
+  const porId = new Map(prev.map((v) => [v.id, v]));
+  for (const v of recibidas) porId.set(v.id, v);
+  return [...porId.values()].sort((a, b) => b.id - a.id);
+}
 
 interface Totales {
   pares: number;
@@ -47,6 +59,7 @@ export default function VentasPage() {
   const [enviando, setEnviando] = useState(false);
   const [errorCancelar, setErrorCancelar] = useState<string | null>(null);
   const ultimoId = useRef(0);
+  const idsConocidos = useRef<Set<number>>(new Set());
 
   // Carga completa al abrir y al volver a la pestaña; mientras está visible, cada 3 s pide solo las nuevas.
   useEffect(() => {
@@ -57,6 +70,7 @@ export default function VentasPage() {
         (datos) => {
           if (!vigente) return;
           ultimoId.current = datos[0]?.id ?? 0;
+          idsConocidos.current = new Set(datos.map((v) => v.id));
           setVentas(datos);
           setError(null);
         },
@@ -65,16 +79,17 @@ export default function VentasPage() {
 
     const pedirNuevas = () => {
       if (document.visibilityState !== "visible") return;
-      api.get<Venta[]>(`/ventas?despues_de=${ultimoId.current}`).then(
+      const desde = Math.max(0, ultimoId.current - TRASLAPE_IDS);
+      api.get<Venta[]>(`/ventas?despues_de=${desde}&limite=${CARGA_INICIAL}`).then(
         (datos) => {
-          if (!vigente || datos.length === 0) return;
-          ultimoId.current = Math.max(ultimoId.current, datos[0].id);
-          setVentas((prev) => {
-            const ids = new Set((prev ?? []).map((v) => v.id));
-            return [...datos.filter((v) => !ids.has(v.id)), ...(prev ?? [])];
-          });
-          setNuevas(new Set(datos.map((v) => v.id)));
+          if (!vigente) return;
           setError(null);
+          if (datos.length === 0) return;
+          ultimoId.current = Math.max(ultimoId.current, datos[0].id);
+          const llegaron = datos.map((v) => v.id).filter((id) => !idsConocidos.current.has(id));
+          for (const id of llegaron) idsConocidos.current.add(id);
+          if (llegaron.length > 0) setNuevas(new Set(llegaron));
+          setVentas((prev) => juntar(prev ?? [], datos));
         },
         () => vigente && setError("Sin conexión: reintentando…")
       );

@@ -133,7 +133,8 @@ def cancelar_venta(db: Session, usuario: Usuario, venta_id: int, motivo: str) ->
             raise HTTPException(status_code=404, detail="Esa venta no existe")
         if venta.estado == EstadoVenta.CANCELADA:
             raise HTTPException(status_code=409, detail="La venta ya estaba cancelada")
-        for r in venta.renglones:
+        # Orden global de bloqueo (modelo, talla, socio), el mismo que usa la venta: así no se traban
+        for r in sorted(venta.renglones, key=lambda r: (r.modelo_id, r.talla, r.socio_id)):
             sumar_existencia(db, r.modelo_id, r.talla, r.socio_id, venta.ubicacion_id, 1)
         venta.estado = EstadoVenta.CANCELADA
         venta.cancelada_en = datetime.now()
