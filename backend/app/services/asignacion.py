@@ -52,6 +52,8 @@ def asignar_par(
         .where(Existencia.modelo_id == modelo_id, Existencia.talla == talla, Existencia.ubicacion_id == ubicacion_id)
         .order_by(Existencia.socio_id)
         .with_for_update()
+        # sumar_existencia actualiza con SQL directo: sin esto, el segundo par del mismo ticket vería cantidades viejas
+        .execution_options(populate_existing=True)
     ).all()
     socios = {s.id: s for s in db.query(Socio).all()}
     con_existencia = {f.socio_id: f.cantidad for f in filas if f.cantidad > 0}

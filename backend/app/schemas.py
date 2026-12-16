@@ -2,12 +2,12 @@
 import re
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
-from .models import RolUsuario, TipoUbicacion
+from .models import EstadoVenta, MetodoPago, MotivoAsignacion, RolUsuario, TipoUbicacion
 from .tallas import texto_talla, validar_talla
 
 
@@ -289,3 +289,87 @@ class TasaIn(BaseModel):
 
 class ParametroIn(BaseModel):
     valor: Decimal = Field(ge=0, lt=100, max_digits=6, decimal_places=4)
+
+
+# --- Ventas -------------------------------------------------------------------------------------------------------
+
+ModalidadTarjeta = Literal["regular", "msi3", "msi6", "msi9"]
+Dinero = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)]
+
+
+class RenglonVentaIn(BaseModel):
+    modelo_id: int
+    talla: Decimal
+    precio: Dinero | None = None
+
+    @field_validator("talla", mode="before")
+    @classmethod
+    def _talla(cls, v) -> Decimal:
+        return validar_talla(v)
+
+
+class VentaIn(BaseModel):
+    metodo_pago: MetodoPago
+    modalidad_tarjeta: ModalidadTarjeta | None = None
+    total_promocion: Dinero | None = None
+    renglones: list[RenglonVentaIn] = Field(min_length=1, max_length=50)
+
+    @model_validator(mode="after")
+    def _modalidad(self):
+        if self.metodo_pago == MetodoPago.TARJETA and not self.modalidad_tarjeta:
+            raise PydanticCustomError("modalidad_requerida", "con tarjeta elige contado o meses sin intereses")
+        if self.metodo_pago != MetodoPago.TARJETA and self.modalidad_tarjeta:
+            raise PydanticCustomError("modalidad_sin_tarjeta", "la modalidad solo aplica a pagos con tarjeta")
+        return self
+
+
+class RenglonVentaOut(_ConTalla):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    modelo: ModeloOut
+    talla: Decimal
+    socio: SocioCorto
+    motivo: MotivoAsignacion
+    precio_lista: Decimal
+    precio: Decimal
+    comision: Decimal
+    neto: Decimal
+
+
+class VentaOut(BaseModel):
+    """Para socios: con el dueño de cada par, la comisión y el neto."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    fecha: datetime
+    usuario: UsuarioCorto
+    ubicacion: UbicacionCorta
+    metodo_pago: MetodoPago
+    modalidad_tarjeta: str | None
+    total: Decimal
+    total_promocion: Decimal | None
+    comision_total: Decimal
+    estado: EstadoVenta
+    cancelada_en: datetime | None
+    cancelada_por: UsuarioCorto | None
+    motivo_cancelacion: str | None
+    renglones: list[RenglonVentaOut]
+
+
+class RenglonVendedorOut(_ConTalla):
+    model_config = ConfigDict(from_attributes=True)
+    modelo: ModeloOut
+    talla: Decimal
+    precio: Decimal
+
+
+class VentaVendedorOut(BaseModel):
+    """Para vendedores: sin socio, comisión ni neto (CLAUDE.md §6)."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    fecha: datetime
+    metodo_pago: MetodoPago
+    modalidad_tarjeta: str | None
+    total: Decimal
+    renglones: list[RenglonVendedorOut]

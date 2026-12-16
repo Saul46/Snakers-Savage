@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .database import SessionLocal
 from .migraciones import aplicar_migraciones
-from .routers import auth, catalogos, cobro, entradas, inventario, modelos, salud, usuarios
+from .routers import auth, catalogos, cobro, entradas, inventario, modelos, salud, usuarios, ventas
 from .seeds import sembrar
 from .services.inventario import ExistenciaNegativa
 
@@ -46,6 +46,7 @@ _MENSAJES_VALIDACION = {
     "string_too_long": "debe tener como máximo {max_length} caracteres",
     "string_pattern_mismatch": "no tiene un formato válido",
     "too_short": "debe tener al menos {min_length} elemento(s)",
+    "too_long": "debe tener como máximo {max_length} elemento(s)",
     "enum": "no es una opción válida",
     "literal_error": "no es una opción válida",
     "int_parsing": "debe ser un número entero",
@@ -67,6 +68,8 @@ _TIPOS_PROPIOS = {
     "vendedor_sin_ubicacion",
     "vendedor_con_socio",
     "admin_con_ubicacion",
+    "modalidad_requerida",
+    "modalidad_sin_tarjeta",
 }
 
 
@@ -114,5 +117,6 @@ app.include_router(modelos.router)
 app.include_router(modelos.router_fotos)
 app.include_router(entradas.router)
 app.include_router(cobro.router)
+app.include_router(ventas.router)
 app.include_router(inventario.router)
 app.include_router(inventario.router_bitacora)
