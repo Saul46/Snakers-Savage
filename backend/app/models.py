@@ -165,3 +165,24 @@ class Bitacora(Base):
     detalle: Mapped[dict] = mapped_column(JSONB)
 
     usuario: Mapped[Usuario] = relationship()
+
+
+class TasaTarjeta(Base):
+    """Comisión adicional por modalidad de tarjeta (contado y MSI). Se edita sin tocar código."""
+
+    __tablename__ = "tasas_tarjeta"
+    __table_args__ = (CheckConstraint("tasa_msi >= 0 AND tasa_msi < 1", name="ck_tasa_msi_rango"),)
+
+    clave: Mapped[str] = mapped_column(String(10), primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(20))
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+    tasa_msi: Mapped[Decimal] = mapped_column(Numeric(6, 4))
+
+
+class ParametroCobro(Base):
+    """comision_base_pct, cargo_fijo e iva_comision (ver comisiones-tarjeta.md)."""
+
+    __tablename__ = "parametros_cobro"
+
+    clave: Mapped[str] = mapped_column(String(30), primary_key=True)
+    valor: Mapped[Decimal] = mapped_column(Numeric(6, 4))

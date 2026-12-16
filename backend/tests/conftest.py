@@ -48,6 +48,7 @@ from sqlalchemy import text  # noqa: E402
 from app import security  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
+from app.seeds import sembrar  # noqa: E402
 
 ADMIN_PASSWORD = "admin-test-123"
 VENDEDOR_PASSWORD = "vende-123"
@@ -70,7 +71,11 @@ def limpiar_datos(client):
     sesion.execute(text("DELETE FROM ubicaciones WHERE nombre <> 'Local'"))
     sesion.execute(text("UPDATE usuarios SET activo = true, password_hash = :h WHERE username = 'admin'"),
                    {"h": _HASH_ADMIN})
+    # La configuración de cobro vuelve a sus valores sembrados
+    sesion.execute(text("DELETE FROM tasas_tarjeta"))
+    sesion.execute(text("DELETE FROM parametros_cobro"))
     sesion.commit()
+    sembrar(sesion)
     sesion.close()
     security._intentos_fallidos.clear()
     yield

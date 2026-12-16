@@ -269,3 +269,23 @@ class BitacoraOut(BaseModel):
     usuario: UsuarioCorto
     accion: str
     detalle: dict
+
+
+class TasaOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    clave: str
+    nombre: str
+    tasa_msi: Decimal
+
+
+class ConfigCobroOut(BaseModel):
+    parametros: dict[str, Decimal]
+    tasas: list[TasaOut]
+
+
+class TasaIn(BaseModel):
+    tasa_msi: Decimal = Field(ge=0, lt=1, max_digits=6, decimal_places=4)
+
+
+class ParametroIn(BaseModel):
+    valor: Decimal = Field(ge=0, lt=100, max_digits=6, decimal_places=4)
