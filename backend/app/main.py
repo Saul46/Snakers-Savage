@@ -1,0 +1,70 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .config import settings
+from .migraciones import aplicar_migraciones
+from .routers import auth, salud
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    aplicar_migraciones()
+    yield
+
+
+app = FastAPI(title="Snakers Savage POS API", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.frontend_origins,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+_MENSAJES_VALIDACION = {
+    "missing": "es obligatorio",
+    "greater_than": "debe ser mayor a {gt}",
+    "greater_than_equal": "debe ser mayor o igual a {ge}",
+    "less_than_equal": "debe ser menor o igual a {le}",
+    "string_too_short": "debe tener al menos {min_length} caracteres",
+    "string_too_long": "debe tener como máximo {max_length} caracteres",
+    "string_pattern_mismatch": "no tiene un formato válido",
+    "too_short": "debe tener al menos {min_length} elemento(s)",
+    "enum": "no es una opción válida",
+    "literal_error": "no es una opción válida",
+    "int_parsing": "debe ser un número entero",
+    "string_type": "debe ser texto",
+}
+
+
+@app.exception_handler(RequestValidationError)
+async def errores_validacion_en_espanol(request: Request, exc: RequestValidationError):
+    """Devuelve `detail` como texto en español (el frontend muestra data.detail tal cual)."""
+    mensajes = []
+    for err in exc.errors():
+        campo = ".".join(str(p) for p in err.get("loc", []) if p not in ("body", "query", "path"))
+        plantilla = _MENSAJES_VALIDACION.get(err.get("type", ""))
+        try:
+            texto = plantilla.format(**err.get("ctx", {})) if plantilla else "no es válido"
+        except (KeyError, IndexError):
+            texto = "no es válido"
+        mensajes.append(f"'{campo}' {texto}" if campo else texto)
+    return JSONResponse(status_code=422, content={"detail": "Datos inválidos: " + "; ".join(mensajes)})
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+app.include_router(salud.router)
+app.include_router(auth.router)
