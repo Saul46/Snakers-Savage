@@ -102,3 +102,66 @@ def test_reportes_tianguis_vendedor_403(client, vendedor_headers):
     assert client.get(f"{EVENTOS}/1/resumen", headers=vendedor_headers).status_code == 403
     assert client.get("/api/v1/reportes/tianguis?desde=2026-12-01&hasta=2026-12-20",
                       headers=vendedor_headers).status_code == 403
+
+
+def test_corte_filtrado_socio_que_vendio_en_evento(client, admin_headers, crear_modelo, existencias, crear_tianguis,
+                                                   crear_evento, ubicacion_local):
+    """El socio vende en el Local y en un evento y cierra su caja: cada filtro muestra su cierre, sin faltantes."""
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                                local=(6, 3), llevar=(5, 3))
+    client.post(VENTAS, headers=admin_headers, json=_par(m["id"]))  # $1,299 en el Local
+    client.post(VENTAS, headers=admin_headers, json=_par(m["id"], evento_id=ev["id"]))  # $500 en el evento
+    cierre = client.post("/api/v1/cortes", headers=admin_headers, json={"efectivo_contado": "1799"})
+    assert cierre.status_code == 200 and cierre.json()["diferencia"] == "0.00"
+    fecha = cierre.json()["fecha"]
+    for lugar, efectivo in ((ubicacion_local, "1299.00"), (tid, "500.00")):
+        dia = client.get(f"/api/v1/cortes/dia?fecha={fecha}&ubicacion_id={lugar}", headers=admin_headers).json()
+        assert len(dia["por_vendedor"]) == 1, lugar
+        f = dia["por_vendedor"][0]
+        assert f["por_metodo"]["EFECTIVO"]["total"] == efectivo
+        assert f["cierre"] is not None and f["cierre"]["efectivo_contado"] == "1799.00"
+        assert f["vendido_despues_del_cierre"] == "0.00"
+    libro = client.get(f"/api/v1/reportes/excel?desde={fecha}&hasta={fecha}&ubicacion_id={tid}",
+                       headers=admin_headers)
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    hoja = load_workbook(BytesIO(libro.content))["Cortes"]
+    assert hoja.max_row == 2  # encabezado + el cierre del socio
+
+
+def test_ajuste_no_se_permite_en_tianguis_ni_en_evento_cerrado(client, admin_headers, crear_modelo, existencias,
+                                                               crear_tianguis, crear_evento):
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento)
+
+    def ajustar(ubicacion_id, cantidad):
+        return client.post("/api/v1/inventario/ajustes", headers=admin_headers, json={
+            "modelo_id": m["id"], "talla": "4", "socio_clave": "NEGRO", "ubicacion_id": ubicacion_id,
+            "cantidad_nueva": cantidad, "motivo": "conteo"})
+
+    assert ajustar(tid, 3).status_code == 422
+    abierto = ajustar(ev["ubicacion"]["id"], 4)  # en un evento abierto sí se corrige
+    assert abierto.status_code == 200 and abierto.json() == {"antes": 5, "despues": 4}
+    client.post(f"{EVENTOS}/{ev['id']}/cerrar", headers=admin_headers)
+    r = ajustar(ev["ubicacion"]["id"], 2)
+    assert r.status_code == 409 and r.json()["detail"] == "El evento ya está cerrado"
+
+
+def test_ajuste_en_evento_bloquea_primero_el_evento(client, admin_headers, crear_modelo, existencias, crear_tianguis,
+                                                    crear_evento, monkeypatch):
+    """Un ajuste en un evento toma el bloqueo del evento (como venta, traspaso y cierre): no se cruza con el cierre."""
+    from app.services import tianguis
+
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento)
+    llamadas = []
+    original = tianguis.obtener_evento
+
+    def espia(db, evento_id, bloquear=False):
+        llamadas.append((evento_id, bloquear))
+        return original(db, evento_id, bloquear)
+
+    monkeypatch.setattr(tianguis, "obtener_evento", espia)
+    client.post("/api/v1/inventario/ajustes", headers=admin_headers, json={
+        "modelo_id": m["id"], "talla": "4", "socio_clave": "NEGRO", "ubicacion_id": ev["ubicacion"]["id"],
+        "cantidad_nueva": 4, "motivo": "conteo"})
+    assert (ev["id"], True) in llamadas

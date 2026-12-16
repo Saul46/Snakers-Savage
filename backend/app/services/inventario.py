@@ -182,7 +182,17 @@ def ajustar_existencia(db: Session, usuario: Usuario, payload: schemas.AjusteIn)
         raise HTTPException(status_code=404, detail="La ubicación no existe")
     socio = socios_por_clave(db)[payload.socio_clave]
 
+    if ubicacion.tipo == TipoUbicacion.TIANGUIS:
+        raise HTTPException(
+            status_code=422, detail="En un tianguis los pares están en sus eventos: corrige en el evento o en el Local"
+        )
     try:
+        if ubicacion.tipo == TipoUbicacion.EVENTO:
+            # Como venta, traspaso y cierre: primero el evento (que siga abierto), luego las existencias
+            from . import tianguis  # import tardío: tianguis importa este módulo
+
+            evento_id = db.scalar(select(EventoTianguis.id).where(EventoTianguis.ubicacion_id == ubicacion.id))
+            tianguis.exigir_abierto(tianguis.obtener_evento(db, evento_id, bloquear=True))
         # Bloquea la fila (o la crea en 0) para leer la cantidad actual sin carreras
         sumar_existencia(db, modelo.id, payload.talla, socio.id, ubicacion.id, 0)
         fila = (

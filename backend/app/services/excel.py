@@ -5,6 +5,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..models import Corte, EstadoVenta, TasaTarjeta, Venta, VentaRenglon
@@ -103,7 +104,18 @@ def _hoja_cortes(hoja, db: Session, desde: date, hasta: date, ubicacion_id: int 
         .filter(Corte.fecha >= desde, Corte.fecha <= hasta)
     )
     if ubicacion_id is not None:
-        consulta = consulta.filter(Corte.ubicacion_id.in_(ids_de_ubicacion(db, ubicacion_id)))
+        ids = ids_de_ubicacion(db, ubicacion_id)
+        vendio_ahi = (
+            select(Venta.id)
+            .where(
+                Venta.usuario_id == Corte.usuario_id,
+                Venta.ubicacion_id.in_(ids),
+                func.date(Venta.fecha) == Corte.fecha,
+            )
+            .exists()
+        )
+        # El cierre es de la persona: sale si cerró ahí o si ese día vendió ahí
+        consulta = consulta.filter(or_(Corte.ubicacion_id.in_(ids), vendio_ahi))
     for k in consulta.order_by(Corte.fecha, Corte.id).all():
         hoja.append([
             k.fecha, k.usuario.nombre, k.ubicacion.nombre, k.efectivo_esperado, k.efectivo_contado, k.diferencia,

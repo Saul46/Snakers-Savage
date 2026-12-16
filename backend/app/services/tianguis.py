@@ -213,6 +213,7 @@ def cerrar_evento(db: Session, usuario: Usuario, evento_id: int) -> tuple[Evento
             select(Existencia.modelo_id, Existencia.talla, Existencia.socio_id, Existencia.cantidad)
             .where(Existencia.ubicacion_id == evento.ubicacion_id, Existencia.cantidad > 0)
             .order_by(Existencia.modelo_id, Existencia.talla, Existencia.socio_id)  # orden global de bloqueo
+            .with_for_update()
         ).all()
         regresados = {"NEGRO": 0, "VERDE": 0}
         for modelo_id, talla, socio_id, cantidad in quedan:

@@ -142,7 +142,7 @@ Auth: `Authorization: Bearer <JWT>` (HS256, 12 h, payload `sub`=id, `username`, 
 | GET `/fotos/{archivo}` | público | WebP con caché de un año (`immutable`) |
 | POST `/entradas` · GET `/entradas?limite=` · GET `/entradas/{id}` | admin | `{nota?, renglones: [{modelo_id, talla, total, negro, verde}]}`. Si negro + verde ≠ total, o si se repite un modelo y talla → 422 |
 | GET `/inventario?ubicacion_id=&socio=&q=&solo_con_existencia=true` | admin | Una fila por modelo: `{modelo, celdas: {"2.5": {NEGRO, VERDE}, …las 12}, total_negro, total_verde}`. Sin ubicación suma todas |
-| POST `/inventario/ajustes` | admin | `{modelo_id, talla, socio_clave, ubicacion_id, cantidad_nueva ≥ 0, motivo ≥ 3}` → `{antes, despues}`. Igual a la actual → 400. Queda en la bitácora |
+| POST `/inventario/ajustes` | admin | `{modelo_id, talla, socio_clave, ubicacion_id, cantidad_nueva ≥ 0, motivo ≥ 3}` → `{antes, despues}`. Igual a la actual → 400. En un tianguis → 422; en un evento cerrado → 409 (en uno abierto bloquea primero el evento). Queda en la bitácora |
 | GET `/bitacora?accion=&limite=` | admin | Más recientes primero |
 | GET `/config/cobro` · PUT `/config/tasas/{clave}` · PUT `/config/parametros/{clave}` | admin | `{parametros, tasas}` / `{tasa_msi}` (0 ≤ x < 1) / `{valor}` (0 ≤ x < 100). Clave inexistente → 404 |
 | POST `/ventas` | usuario | `{evento_id? (solo socio), metodo_pago, modalidad_tarjeta?, total_promocion?, renglones: [{modelo_id, talla, precio?}]}` (1 a 50). El ADMIN recibe `VentaOut`; el VENDEDOR, `VentaVendedorOut` (sin socio, motivo, comisión ni neto). Sin existencia → 409; modelo desactivado → 422 |
@@ -151,7 +151,7 @@ Auth: `Authorization: Bearer <JWT>` (HS256, 12 h, payload `sub`=id, `username`, 
 | GET `/ventas?despues_de=&ubicacion_id=&limite=50` · GET `/ventas/{id}` | admin | Feed, más recientes primero. Con `despues_de`, solo las de id mayor (la pantalla consulta cada 3 s) |
 | POST `/ventas/{id}/cancelar` | admin | `{motivo ≥ 3}`. Regresa cada par a su dueño y lo anota en la bitácora. Ya cancelada → 409 |
 | GET `/cortes/hoy` · POST `/cortes` | usuario | Mi caja de hoy (`CorteMioOut`, sin comisión: también es la vista del vendedor) / cerrarla con `{efectivo_contado ≥ 0, nota?}` → `CorteOut`. Segundo cierre del día → 409 |
-| GET `/cortes/dia?fecha=&ubicacion_id=&usuario_id=` · GET `/cortes?desde=&hasta=&usuario_id=` | admin | Una fila por usuario (`ubicaciones`: donde vendió y la de su cierre) con totales por método, comisión, canceladas y su cierre, más los totales / los cierres registrados |
+| GET `/cortes/dia?fecha=&ubicacion_id=&usuario_id=` · GET `/cortes?desde=&hasta=&usuario_id=` | admin | Una fila por usuario (`ubicaciones`: donde vendió y la de su cierre). Con filtro de lugar, las ventas son las de ese lugar, pero el cierre y "vendido después del cierre" son de toda su caja del día con totales por método, comisión, canceladas y su cierre, más los totales / los cierres registrados |
 | GET `/reportes/socios?periodo=dia\|semana\|mes&fecha=&ubicacion_id=` | admin | Pares, bruto, comisión y neto de NEGRO y VERDE, más `por_dia` con todos los días del período (sin `fecha`, hoy) |
 | GET `/reportes/tianguis?desde=&hasta=` | admin | `{tianguis: [{id, nombre, eventos, pares, bruto}], modelos: [10 que más pares venden en eventos]}`. Máximo 366 días |
 | GET `/reportes/excel?desde=&hasta=&ubicacion_id=` | admin | `.xlsx` (máximo 366 días; si no, 422). El dinero va como número con formato de pesos |

@@ -118,6 +118,13 @@ def corte_del_dia(db: Session, fecha: date, ubicacion_id: int | None = None, usu
         fila["cierre"] = cierre
         fila["vendido_despues_del_cierre"] = fila["por_metodo"][MetodoPago.EFECTIVO]["total"] - cierre.efectivo_esperado
 
+    if ubicacion_id is not None:
+        # La caja es de la persona, no del lugar: su cierre y lo vendido después cuentan todo su efectivo del día
+        completo = {f["usuario"].id: f for f in corte_del_dia(db, fecha, None, usuario_id)["por_vendedor"]}
+        for usuario_fila, fila in filas.items():
+            fila["cierre"] = completo[usuario_fila]["cierre"]
+            fila["vendido_despues_del_cierre"] = completo[usuario_fila]["vendido_despues_del_cierre"]
+
     por_vendedor = sorted(filas.values(), key=lambda f: f["usuario"].nombre)
     totales = {
         "tickets": 0, "pares": 0, "por_metodo": _metodos_vacios(), "total": CERO, "comision": CERO,
