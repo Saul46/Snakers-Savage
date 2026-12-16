@@ -3,6 +3,7 @@ import io
 import os
 import re
 import uuid
+import warnings
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -18,12 +19,31 @@ class FotoInvalida(ValueError):
     pass
 
 
+FORMATOS = ["JPEG", "PNG", "WEBP"]
+# Tope de píxeles antes de decodificar: una foto de celular de 50 MP pasa; una "bomba" que pesa
+# poco pero ocupa cientos de MB en memoria, no (la app debe vivir en ~500 MB).
+PIXELES_MAXIMOS = 60_000_000
+# Al decodificar un JPEG se pide de una vez un tamaño cercano al final: ahorra memoria y tiempo.
+LADO_BORRADOR = LADO_MAXIMO * 2
+DEMASIADO_GRANDE = "La foto es demasiado grande (máximo 60 megapíxeles)"
+
+
 def guardar_foto(contenido: bytes) -> str:
+    """Valida, reduce y guarda la foto. Hace trabajo pesado de CPU: llámala fuera del event loop."""
     try:
-        img = Image.open(io.BytesIO(contenido))
-        img.load()
-    except (UnidentifiedImageError, OSError, ValueError):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            img = Image.open(io.BytesIO(contenido), formats=FORMATOS)
+            if img.width * img.height <= PIXELES_MAXIMOS:
+                if img.format == "JPEG":
+                    img.draft("RGB", (LADO_BORRADOR, LADO_BORRADOR))
+                img.load()
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning):
+        raise FotoInvalida(DEMASIADO_GRANDE) from None
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
         raise FotoInvalida("El archivo no es una imagen válida (usa JPG, PNG o WebP)") from None
+    if img.width * img.height > PIXELES_MAXIMOS:
+        raise FotoInvalida(DEMASIADO_GRANDE)
     img = ImageOps.exif_transpose(img)
     if img.mode not in ("RGB", "RGBA"):
         img = img.convert("RGB")

@@ -8,6 +8,7 @@ import { AlertaError, Campo, Cargando, Insignia, Modal, Toast, useConfirmar, Vac
 import { useAuth } from "@/context/AuthContext";
 import { api, conQuery, mensajeError } from "@/lib/api";
 import { formatMXN } from "@/lib/format";
+import { reducirFoto } from "@/lib/imagen";
 import { useApi, useToast } from "@/lib/hooks";
 import type { Modelo, ModeloIn } from "@/lib/types";
 
@@ -30,6 +31,9 @@ function FormModelo({
   const [vistaPrevia, setVistaPrevia] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  // Si el modelo nuevo ya se creó pero la foto falló, el reintento edita ese modelo en vez de crearlo otra vez
+  const [creado, setCreado] = useState<Modelo | null>(null);
+  const existente = modelo ?? creado;
 
   const cambiar = (campo: keyof ModeloIn) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [campo]: e.target.value });
@@ -47,10 +51,11 @@ function FormModelo({
     setGuardando(true);
     let guardado: Modelo | null = null;
     try {
-      guardado = modelo
-        ? await api.put<Modelo>(`/modelos/${modelo.id}`, form)
+      guardado = existente
+        ? await api.put<Modelo>(`/modelos/${existente.id}`, form)
         : await api.post<Modelo>("/modelos", form);
-      if (foto) guardado = await api.subir<Modelo>(`/modelos/${guardado.id}/foto`, "archivo", foto);
+      if (!modelo) setCreado(guardado);
+      if (foto) guardado = await api.subir<Modelo>(`/modelos/${guardado.id}/foto`, "archivo", await reducirFoto(foto));
       onGuardado(guardado, modelo ? "Modelo actualizado" : `${guardado.marca} ${guardado.nombre} quedó en el catálogo`);
     } catch (err) {
       // Si el modelo se guardó pero la foto falló, se avisa sin perder lo guardado
@@ -114,7 +119,7 @@ function FormModelo({
 
       <AlertaError mensaje={error} />
       <button type="submit" disabled={guardando} className="btn btn-primario w-full">
-        {guardando ? "Guardando…" : modelo ? "Guardar cambios" : "Crear modelo"}
+        {guardando ? "Guardando…" : existente ? "Guardar cambios" : "Crear modelo"}
       </button>
       {modelo && (
         <button

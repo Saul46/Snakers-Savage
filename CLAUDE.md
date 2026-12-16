@@ -82,7 +82,6 @@ Enums: `RolUsuario` ADMIN|VENDEDOR · `TipoUbicacion` LOCAL|TIANGUIS.
 | `socios` | clave (NEGRO/VERDE, única), nombre | Sembrados al arrancar |
 | `ubicaciones` | nombre (único), tipo, activa | **Lugares fijos**: el Local (sembrado) y cada tianguis. Los eventos semanales de tianguis (con su inventario) serán otra tabla, `eventos_tianguis`, en la Fase 4 |
 | `usuarios` | username (único, minúsculas, sin espacios), nombre (≥ 2 letras sin contar espacios), password_hash (bcrypt), rol, socio_id, ubicacion_id, activo, token_version, creado_en | CHECK: VENDEDOR tiene ubicación y no tiene socio; ADMIN no tiene ubicación (su socio es opcional: `admin` no tiene). Nunca se borran: se desactivan |
-
 | `modelos` | marca, nombre (modelo y color), precio_local Numeric(10,2) > 0, foto (nombre del archivo), activo, creado_en | Único por (marca, nombre); el duplicado se busca sin mayúsculas → 409. Nunca se borran: se desactivan. `foto_url` = `/api/v1/fotos/<archivo>` |
 | `existencias` | modelo_id, talla Numeric(3,1), socio_id, ubicacion_id, cantidad | Única por (modelo, talla, socio, ubicación); CHECK `cantidad >= 0`. **Solo se mueve con `sumar_existencia`**: upsert si suma, UPDATE si resta; si quedaría negativa lanza `ExistenciaNegativa` |
 | `entradas` / `entrada_detalle` | fecha, usuario, ubicación (siempre el Local), nota, total_pares / modelo, talla, socio, cantidad > 0 | Todo o nada: modelo inexistente → 404, desactivado → 422, y no se guarda ningún renglón |
@@ -92,7 +91,7 @@ Tallas: 2.5 a 8 de medio en medio, sin dama/caballero. Viven en `app/tallas.py` 
 
 Dinero: `Numeric(10,2)` ↔ `Decimal`, nunca float. En JSON viaja como texto; el frontend usa `formatMXN()`.
 
-Fotos: se suben a `/data/fotos` (volumen `fotos_data`). Se aceptan JPG, PNG o WebP de hasta 5 MB (más → 413); se guardan como WebP de 800 px máx. Reemplazar la foto borra la anterior.
+Fotos: se suben a `/data/fotos` (volumen `fotos_data`; respaldarlo en la Fase 5 junto con la BD). Solo JPG, PNG o WebP, de hasta 5 MB (más → 413) y 60 megapíxeles (más → 422); se guardan como WebP de 800 px máx. Reemplazar la foto borra la anterior. El frontend las reduce a 1600 px en JPEG antes de subirlas (`lib/imagen.ts`), porque las cámaras de 48-50 MP pasan de 5 MB. `subir_foto` es `def` (threadpool) para no congelar al único worker.
 
 ## 5. API (`/api/v1`)
 

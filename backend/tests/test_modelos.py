@@ -134,3 +134,41 @@ def test_fotos_nombre_raro_404(client):
     assert client.get("/api/v1/fotos/..%2F..%2Fetc%2Fpasswd").status_code == 404
     assert client.get("/api/v1/fotos/no-existe.webp").status_code == 404
     assert client.get("/api/v1/fotos/00000000-0000-0000-0000-000000000000.webp").status_code == 404
+
+
+def _png_con_dimensiones_falsas(ancho: int, alto: int) -> bytes:
+    """PNG chico cuyo encabezado dice medir ancho x alto (bomba de descompresión)."""
+    import struct
+    import zlib
+
+    datos = bytearray(_png(1, 1))
+    ihdr = 8 + 8  # firma + (longitud, tipo)
+    datos[ihdr:ihdr + 8] = struct.pack(">II", ancho, alto)
+    crc = zlib.crc32(bytes(datos[12:ihdr + 13])) & 0xFFFFFFFF
+    datos[ihdr + 13:ihdr + 17] = struct.pack(">I", crc)
+    return bytes(datos)
+
+
+def test_foto_gigante_422(client, admin_headers, crear_modelo):
+    m = crear_modelo()
+    for lado in (20000, 9000):  # 400 MP (Pillow la rechaza) y 81 MP (Pillow la decodificaría)
+        r = _subir(client, admin_headers, m["id"], _png_con_dimensiones_falsas(lado, lado))
+        assert r.status_code == 422, (lado, r.text)
+        assert "grande" in r.json()["detail"]
+
+
+def test_foto_formato_no_permitido_422(client, admin_headers, crear_modelo):
+    m = crear_modelo()
+    buf = io.BytesIO()
+    Image.new("RGB", (20, 20)).save(buf, format="GIF")
+    r = _subir(client, admin_headers, m["id"], buf.getvalue(), nombre="a.gif", tipo="image/gif")
+    assert r.status_code == 422
+
+
+def test_subir_foto_no_bloquea_el_servidor():
+    """Se procesa en el threadpool: con un solo worker, una foto pesada no debe congelar a los demás."""
+    import inspect
+
+    from app.routers.modelos import subir_foto
+
+    assert not inspect.iscoroutinefunction(subir_foto)

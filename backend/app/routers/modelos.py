@@ -110,14 +110,15 @@ def activar(modelo_id: int, db: Session = Depends(get_db), _: Usuario = Depends(
 
 
 @router.post("/{modelo_id}/foto", response_model=schemas.ModeloOut)
-async def subir_foto(
+def subir_foto(
     modelo_id: int,
     archivo: UploadFile = File(...),
     db: Session = Depends(get_db),
     _: Usuario = Depends(require_admin),
 ):
+    # `def` (no async): FastAPI la corre en el threadpool, así reducir una foto no congela al único worker
     modelo = _obtener(db, modelo_id)
-    contenido = await archivo.read(PESO_MAXIMO + 1)
+    contenido = archivo.file.read(PESO_MAXIMO + 1)
     if len(contenido) > PESO_MAXIMO:
         raise HTTPException(status_code=413, detail="La foto pesa más de 5 MB")
     try:
