@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { api } from "@/lib/api";
 import { borrarSesion, guardarSesion, leerSesionCruda, parsearSesion, suscribirSesion } from "@/lib/session";
 import { inicioSegunRol, RUTAS_SOLO_SOCIO } from "@/lib/rutas";
 import type { AuthUser } from "@/lib/types";
@@ -49,6 +50,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       router.replace("/vender");
     }
   }, [user, esSocio, pathname, initialized, router]);
+
+  // Revalida la sesión con el servidor al cargar y al volver a la pestaña: si el usuario fue desactivado,
+  // /auth/me responde 401 y api.ts borra la sesión (→ /login). Si cambió su ubicación o socio, se actualiza.
+  useEffect(() => {
+    if (!token) return;
+    let vigente = true;
+    const revalidar = () => {
+      api.get<AuthUser>("/auth/me").then(
+        (fresco) => {
+          if (vigente && JSON.stringify(fresco) !== JSON.stringify(user)) guardarSesion(token, fresco);
+        },
+        () => {} // 401 ya cerró la sesión; otros errores (sin red) no deben sacar al usuario
+      );
+    };
+    revalidar();
+    const alVolver = () => {
+      if (document.visibilityState === "visible") revalidar();
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      vigente = false;
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+    // `user` se omite a propósito: revalidar solo cuando cambia el token, no cada vez que se actualiza el usuario
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   const value = useMemo<AuthContextType>(
     () => ({

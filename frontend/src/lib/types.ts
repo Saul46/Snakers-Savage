@@ -35,3 +35,12 @@ export interface LoginResponse {
   token_type: string;
   user: AuthUser;
 }
+
+export interface UsuarioCreate {
+  username: string;
+  nombre: string;
+  password: string;
+  rol: Rol;
+  socio_clave?: ClaveSocio | null;
+  ubicacion_id?: number | null;
+}
