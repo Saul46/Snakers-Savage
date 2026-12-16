@@ -211,3 +211,35 @@ export function useConfirmar() {
 
   return { confirmar, dialogo };
 }
+
+/** Selector de una opción entre pocas (pestañas en píldora). */
+export function Segmentado<T extends string>({
+  valor,
+  opciones,
+  onCambiar,
+  etiqueta,
+}: {
+  valor: T;
+  opciones: { valor: T; texto: string }[];
+  onCambiar: (v: T) => void;
+  etiqueta: string;
+}) {
+  return (
+    <div className="inline-flex gap-1 rounded-xl bg-brand-bg p-1" role="radiogroup" aria-label={etiqueta}>
+      {opciones.map((op) => (
+        <button
+          key={op.valor}
+          type="button"
+          role="radio"
+          aria-checked={valor === op.valor}
+          onClick={() => onCambiar(op.valor)}
+          className={`rounded-lg px-3 py-2 text-sm font-bold transition ${
+            valor === op.valor ? "bg-brand-primary text-black" : "text-brand-muted hover:text-brand-text"
+          }`}
+        >
+          {op.texto}
+        </button>
+      ))}
+    </div>
+  );
+}
