@@ -114,6 +114,16 @@ def _hoja_cortes(hoja, db: Session, desde: date, hasta: date, ubicacion_id: int 
     _anchos(hoja, [12, 20, 16, 18, 18, 14, 40])
 
 
+def _solo_texto(libro: Workbook) -> None:
+    """openpyxl guarda como fórmula cualquier texto que empiece con "=". Notas, nombres y modelos los escribe
+    la gente (un vendedor puede escribir la nota del cierre), así que todo texto se fuerza a texto."""
+    for hoja in libro.worksheets:
+        for fila in hoja.iter_rows():
+            for celda in fila:
+                if isinstance(celda.value, str):
+                    celda.data_type = "s"
+
+
 def libro_reporte(db: Session, desde: date, hasta: date, ubicacion_id: int | None = None) -> bytes:
     """El rango se valida en resumen_socios (desde ≤ hasta, máximo 366 días)."""
     libro = Workbook()
@@ -121,6 +131,7 @@ def libro_reporte(db: Session, desde: date, hasta: date, ubicacion_id: int | Non
     libro.active.title = "Resumen"
     _hoja_ventas(libro.create_sheet("Ventas"), db, desde, hasta, ubicacion_id)
     _hoja_cortes(libro.create_sheet("Cortes"), db, desde, hasta, ubicacion_id)
+    _solo_texto(libro)
     salida = BytesIO()
     libro.save(salida)
     return salida.getvalue()

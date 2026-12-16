@@ -92,3 +92,22 @@ def test_excel_rango_invalido_422(client, admin_headers):
 
 def test_excel_vendedor_403(client, vendedor_headers):
     assert client.get(f"{URL}?desde=2026-12-14&hasta=2026-12-20", headers=vendedor_headers).status_code == 403
+
+
+def test_excel_texto_que_parece_formula_queda_como_texto(client, admin_headers, crear_modelo, existencias, db):
+    """Una nota o un nombre que empieza con = + - @ no debe llegar al Excel como fórmula."""
+    m = crear_modelo(marca="=HYPERLINK(\"http://x\")", nombre="+Rojo", precio_local="500.00")
+    existencias(m["id"], {"4": (1, 0)})
+    v = client.post(VENTAS, headers=admin_headers,
+                    json={"metodo_pago": "EFECTIVO", "renglones": [{"modelo_id": m["id"], "talla": "4"}]}).json()
+    client.post("/api/v1/cortes", headers=admin_headers, json={"efectivo_contado": "500", "nota": "=1+1"})
+    _fechar(db, v["id"], datetime(2026, 12, 16, 12, 0))
+    db.execute(text("UPDATE cortes SET fecha = '2026-12-16'"))
+    db.commit()
+    libro = _libro(client, admin_headers)
+    nota = libro["Cortes"]["G2"]
+    assert nota.data_type == "s" and nota.value == "=1+1"
+    modelo = libro["Ventas"]["G2"]
+    assert modelo.data_type == "s" and modelo.value.startswith("=HYPERLINK")
+    formulas = [c.coordinate for h in libro for fila in h.iter_rows() for c in fila if c.data_type == "f"]
+    assert formulas == []
