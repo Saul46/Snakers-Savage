@@ -2,7 +2,7 @@
 
 export type Rol = "ADMIN" | "VENDEDOR";
 export type ClaveSocio = "NEGRO" | "VERDE";
-export type TipoUbicacion = "LOCAL" | "TIANGUIS";
+export type TipoUbicacion = "LOCAL" | "TIANGUIS" | "EVENTO";
 
 export interface Socio {
   id: number;
@@ -238,4 +238,78 @@ export interface CorteDia {
   fecha: string;
   por_vendedor: FilaCorte[];
   totales: Omit<FilaCorte, "usuario" | "ubicaciones" | "cierre" | "vendido_despues_del_cierre">;
+}
+
+// --- Tianguis (Fase 4) --------------------------------------------------------------------------------------------
+
+export type EstadoEvento = "ABIERTO" | "CERRADO";
+
+export interface LugarCorto {
+  id: number;
+  nombre: string;
+}
+
+export interface Evento {
+  id: number;
+  tianguis: LugarCorto;
+  ubicacion: LugarCorto;
+  fecha: string; // AAAA-MM-DD
+  precio: string;
+  estado: EstadoEvento;
+  nota: string | null;
+  creado_en: string;
+  cerrado_en: string | null;
+  pares_en_evento: number;
+}
+
+export interface RenglonTraspaso {
+  modelo_id: number;
+  talla: string;
+  negro: number;
+  verde: number;
+}
+
+export interface Traspaso {
+  id: number;
+  evento_id: number;
+  fecha: string;
+  usuario: { id: number; nombre: string };
+  total_pares: number;
+  detalle: { modelo: Modelo; talla: string; socio: { clave: ClaveSocio }; cantidad: number }[];
+}
+
+export interface ResumenEventoSocio {
+  llevados: number;
+  vendidos: number;
+  regresados: number;
+  en_evento: number;
+  bruto: string;
+  comision: string;
+  neto: string;
+}
+
+export interface ResumenEvento {
+  evento: Evento;
+  por_socio: Record<ClaveSocio, ResumenEventoSocio>;
+  tickets: number;
+  por_metodo: Record<MetodoPago, TotalMetodo>;
+  total: string;
+}
+
+export interface CierreEvento {
+  evento: Evento;
+  regresados: Record<ClaveSocio, number>;
+}
+
+export interface ReporteTianguis {
+  desde: string;
+  hasta: string;
+  tianguis: { id: number; nombre: string; eventos: number; pares: number; bruto: string }[];
+  modelos: { modelo: Modelo; pares: number; bruto: string }[];
+}
+
+/** Dónde vende quien llama. Sin socios: también lo ve el vendedor. */
+export interface LugarVenta {
+  ubicacion: LugarCorto;
+  evento: { id: number; nombre: string; precio: string } | null;
 }

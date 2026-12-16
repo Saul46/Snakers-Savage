@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Anton, Archivo } from "next/font/google";
 import "./globals.css";
@@ -29,7 +30,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" className={`${archivo.variable} ${anton.variable}`}>
       <body className="antialiased font-sans selection:bg-brand-primary selection:text-black">
-        <AuthProvider>{children}</AuthProvider>
+        {/* AuthProvider lee la ruta (usePathname). Con cacheComponents, en una ruta dinámica como /tianguis/[id]
+            ese dato no existe al prerenderizar: el Suspense deja un fondo vacío y la página llega al cargar. */}
+        <Suspense fallback={<div className="min-h-screen bg-brand-bg" />}>
+          <AuthProvider>{children}</AuthProvider>
+        </Suspense>
       </body>
     </html>
   );

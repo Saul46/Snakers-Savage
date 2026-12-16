@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useMemo, useSyncExternalSt
 import { usePathname, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { borrarSesion, guardarSesion, leerSesionCruda, parsearSesion, suscribirSesion } from "@/lib/session";
-import { inicioSegunRol, RUTAS_SOLO_SOCIO } from "@/lib/rutas";
+import { esRutaActiva, inicioSegunRol, RUTAS_SOLO_SOCIO } from "@/lib/rutas";
 import type { AuthUser } from "@/lib/types";
 
 interface AuthContextType {
@@ -46,7 +46,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       router.replace("/login");
     } else if (user && pathname === "/login") {
       router.replace(inicioSegunRol(esSocio));
-    } else if (user && !esSocio && RUTAS_SOLO_SOCIO.includes(pathname)) {
+    } else if (user && !esSocio && RUTAS_SOLO_SOCIO.some((href) => esRutaActiva(href, pathname))) {
       router.replace("/vender");
     }
   }, [user, esSocio, pathname, initialized, router]);

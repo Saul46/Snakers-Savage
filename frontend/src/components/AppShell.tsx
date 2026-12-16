@@ -1,12 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { Ellipsis, LogOut } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { iniciales, NOMBRE_ROL } from "@/lib/format";
-import { inicioSegunRol, rutasVisibles } from "@/lib/rutas";
+import { esRutaActiva, inicioSegunRol, rutasVisibles, type RutaNav } from "@/lib/rutas";
 import { Marca } from "./Marca";
 
 /** Menú lateral de escritorio. */
@@ -23,7 +23,7 @@ function MenuLateral() {
       <nav aria-label="Principal" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
         {rutasVisibles(esSocio).map((ruta) => {
           const Icon = ruta.icon;
-          const activo = pathname === ruta.href;
+          const activo = esRutaActiva(ruta.href, pathname);
           return (
             <Link
               key={ruta.href}
@@ -64,44 +64,104 @@ function MenuLateral() {
   );
 }
 
-/** Barra inferior para celular. */
+function BotonBarra({
+  icon: Icon,
+  texto,
+  activo,
+}: {
+  icon: RutaNav["icon"];
+  texto: string;
+  activo: boolean;
+}) {
+  return (
+    <>
+      <span
+        className={`grid h-8 w-10 place-items-center rounded-full transition ${
+          activo ? "bg-brand-primary text-black" : "text-brand-muted"
+        }`}
+      >
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <span className={`max-w-full truncate text-[10px] leading-none ${activo ? "font-bold" : "font-medium text-brand-muted"}`}>
+        {texto}
+      </span>
+    </>
+  );
+}
+
+/** Barra inferior para celular. Al socio le caben 5 rutas; el resto va en "Más". */
 function BarraInferior() {
   const pathname = usePathname();
   const { esSocio } = useAuth();
-  const rutas = rutasVisibles(esSocio).filter((r) => !r.fueraDeBarra);
-  if (rutas.length < 2) return null;
+  const [masAbierto, setMasAbierto] = useState(false);
+  const todas = rutasVisibles(esSocio);
+  const enBarra = esSocio ? todas.filter((r) => !r.masMenu) : todas;
+  const enMas = esSocio ? todas.filter((r) => r.masMenu) : [];
+  if (todas.length < 2) return null;
+  const masActivo = enMas.some((r) => esRutaActiva(r.href, pathname));
 
   return (
-    <nav
-      aria-label="Principal"
-      className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-brand-border bg-brand-surface/95 px-1.5 pt-1.5 backdrop-blur md:hidden"
-    >
-      <div className="flex items-stretch justify-around gap-0.5">
-        {rutas.map((ruta) => {
-          const Icon = ruta.icon;
-          const activo = pathname === ruta.href;
-          return (
-            <Link
-              key={ruta.href}
-              href={ruta.href}
-              aria-current={activo ? "page" : undefined}
+    <>
+      {masAbierto && (
+        <div className="fixed inset-0 z-40 md:hidden" onClick={() => setMasAbierto(false)}>
+          <nav
+            aria-label="Más secciones"
+            onClick={(e) => e.stopPropagation()}
+            className="safe-bottom absolute inset-x-2 bottom-20 rounded-2xl border border-brand-border bg-brand-surface p-2 shadow-2xl"
+          >
+            {enMas.map((ruta) => {
+              const Icon = ruta.icon;
+              const activo = esRutaActiva(ruta.href, pathname);
+              return (
+                <Link
+                  key={ruta.href}
+                  href={ruta.href}
+                  onClick={() => setMasAbierto(false)}
+                  aria-current={activo ? "page" : undefined}
+                  className={`flex items-center gap-3 rounded-xl px-4 py-3 text-[15px] ${
+                    activo ? "bg-brand-primary/12 font-semibold text-brand-primary" : "font-medium"
+                  }`}
+                >
+                  <Icon className="h-5 w-5 shrink-0" />
+                  {ruta.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+      )}
+      <nav
+        aria-label="Principal"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-brand-border bg-brand-surface/95 px-1.5 pt-1.5 backdrop-blur md:hidden"
+      >
+        <div className="flex items-stretch justify-around gap-0.5">
+          {enBarra.map((ruta) => {
+            const activo = esRutaActiva(ruta.href, pathname);
+            return (
+              <Link
+                key={ruta.href}
+                href={ruta.href}
+                aria-current={activo ? "page" : undefined}
+                className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1"
+              >
+                <BotonBarra icon={ruta.icon} texto={ruta.labelCorto} activo={activo} />
+              </Link>
+            );
+          })}
+          {enMas.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMasAbierto((v) => !v)}
+              aria-expanded={masAbierto}
+              aria-label="Más secciones"
               className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1"
             >
-              <span
-                className={`grid h-8 w-10 place-items-center rounded-full transition ${
-                  activo ? "bg-brand-primary text-black" : "text-brand-muted"
-                }`}
-              >
-                <Icon className="h-[18px] w-[18px]" />
-              </span>
-              <span className={`max-w-full truncate text-[10px] leading-none ${activo ? "font-bold" : "font-medium text-brand-muted"}`}>
-                {ruta.labelCorto}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+              <BotonBarra icon={Ellipsis} texto="Más" activo={masActivo || masAbierto} />
+            </button>
+          )}
+        </div>
+      </nav>
+    </>
   );
 }
 

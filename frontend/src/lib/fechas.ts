@@ -38,3 +38,20 @@ export function etiquetaPeriodo(periodo: Periodo, desde: string, hasta: string, 
   const texto = MES.format(aFecha(desde));
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
+
+const FECHA_CORTA = new Intl.DateTimeFormat("es-MX", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** "Sáb, 20 dic 2026" (solo la primera letra en mayúscula). */
+export function fechaCorta(iso: string): string {
+  const texto = FECHA_CORTA.format(aFecha(iso));
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/** Primer día del mes de una fecha "YYYY-MM-DD". */
+export const inicioDeMes = (iso: string) => `${iso.slice(0, 8)}01`;
