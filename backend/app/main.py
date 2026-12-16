@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .database import SessionLocal
 from .migraciones import aplicar_migraciones
-from .routers import auth, catalogos, cobro, cortes, entradas, inventario, modelos, salud, usuarios, ventas
+from .routers import auth, catalogos, cobro, cortes, entradas, inventario, modelos, reportes, salud, usuarios, ventas
 from .seeds import sembrar
 from .services.inventario import ExistenciaNegativa
 
@@ -122,5 +122,6 @@ app.include_router(entradas.router)
 app.include_router(cobro.router)
 app.include_router(ventas.router)
 app.include_router(cortes.router)
+app.include_router(reportes.router)
 app.include_router(inventario.router)
 app.include_router(inventario.router_bitacora)

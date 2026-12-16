@@ -13,6 +13,7 @@ from ..models import (
     EstadoVenta,
     MetodoPago,
     RolUsuario,
+    Socio,
     Ubicacion,
     Usuario,
     Venta,
@@ -176,3 +177,78 @@ def cerrar_caja(db: Session, usuario: Usuario, efectivo_contado: Decimal, nota: 
         raise
     db.refresh(corte)
     return corte
+
+
+# --- Resumen por socio --------------------------------------------------------------------------------------------
+
+MAXIMO_DIAS = 366
+
+
+def rango_periodo(periodo: str, fecha: date) -> tuple[date, date]:
+    """(desde, hasta) inclusivos. La semana va de lunes a domingo."""
+    if periodo == "dia":
+        return fecha, fecha
+    if periodo == "semana":
+        lunes = fecha - timedelta(days=fecha.weekday())
+        return lunes, lunes + timedelta(days=6)
+    primero = fecha.replace(day=1)
+    siguiente = (primero + timedelta(days=32)).replace(day=1)
+    return primero, siguiente - timedelta(days=1)
+
+
+def validar_rango(desde: date, hasta: date) -> None:
+    if desde > hasta:
+        raise HTTPException(status_code=422, detail="La fecha inicial no puede ser posterior a la final")
+    if (hasta - desde).days + 1 > MAXIMO_DIAS:
+        raise HTTPException(status_code=422, detail=f"El rango no puede pasar de {MAXIMO_DIAS} días")
+
+
+def _cifras_vacias() -> dict:
+    return {"pares": 0, "bruto": CERO, "comision": CERO, "neto": CERO}
+
+
+def resumen_socios(db: Session, desde: date, hasta: date, ubicacion_id: int | None = None) -> dict:
+    """Pares, bruto, comisión y neto de cada socio en el rango, y el desglose por día. Solo ventas activas."""
+    validar_rango(desde, hasta)
+    inicio, _ = limites_dia(desde)
+    _, fin = limites_dia(hasta)
+    dia = func.date(Venta.fecha).label("dia")
+    consulta = (
+        select(
+            dia,
+            VentaRenglon.socio_id,
+            func.count(VentaRenglon.id),
+            func.sum(VentaRenglon.precio),
+            func.sum(VentaRenglon.comision),
+            func.sum(VentaRenglon.neto),
+        )
+        .join(Venta, Venta.id == VentaRenglon.venta_id)
+        .where(Venta.estado == EstadoVenta.ACTIVA, Venta.fecha >= inicio, Venta.fecha < fin)
+        .group_by(dia, VentaRenglon.socio_id)
+    )
+    if ubicacion_id is not None:
+        consulta = consulta.where(Venta.ubicacion_id == ubicacion_id)
+
+    socios = db.query(Socio).order_by(Socio.id).all()
+    clave_de = {s.id: s.clave for s in socios}
+    totales = {s.clave: _cifras_vacias() for s in socios}
+    dias = {}
+    d = desde
+    while d <= hasta:
+        dias[d] = {s.clave: _cifras_vacias() for s in socios}
+        d += timedelta(days=1)
+
+    for fecha, socio_id, pares, bruto, comision, neto in db.execute(consulta).all():
+        clave = clave_de[socio_id]
+        for destino in (totales[clave], dias[fecha][clave]):
+            destino["pares"] += pares
+            destino["bruto"] += bruto
+            destino["comision"] += comision
+            destino["neto"] += neto
+
+    return {
+        "desde": desde,
+        "hasta": hasta,
+        "socios": [{"clave": s.clave, "nombre": s.nombre, **totales[s.clave]} for s in socios],
+        "por_dia": [{"fecha": f, "socios": c} for f, c in dias.items()],
+    }

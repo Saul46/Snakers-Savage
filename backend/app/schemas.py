@@ -471,3 +471,30 @@ class CierreIn(BaseModel):
     def _nota(cls, v: str | None) -> str | None:
         v = " ".join(v.split()) if v else ""
         return v or None
+
+
+# --- Resumen por socio --------------------------------------------------------------------------------------------
+
+
+class CifrasSocio(BaseModel):
+    pares: int
+    bruto: Decimal
+    comision: Decimal
+    neto: Decimal
+
+
+class ResumenSocio(CifrasSocio):
+    clave: str
+    nombre: str
+
+
+class DiaResumen(BaseModel):
+    fecha: date
+    socios: dict[str, CifrasSocio]
+
+
+class ResumenSociosOut(BaseModel):
+    desde: date
+    hasta: date
+    socios: list[ResumenSocio]
+    por_dia: list[DiaResumen]
