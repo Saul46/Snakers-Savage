@@ -7,12 +7,23 @@ import { BuscadorModelo } from "@/components/BuscadorModelo";
 import { FotoModelo } from "@/components/FotoModelo";
 import { AlertaError, Campo, Cargando, Segmentado, Toast, Vacio } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
-import { ApiError, api, mensajeError } from "@/lib/api";
+import { ApiError, api, conQuery, mensajeError } from "@/lib/api";
 import { centavos, estimarComision } from "@/lib/cobro";
 import { TALLAS, etiquetaTalla } from "@/lib/constants";
+import { fechaCorta } from "@/lib/fechas";
 import { NOMBRE_MODALIDAD, formatMXN } from "@/lib/format";
 import { useApi, useToast } from "@/lib/hooks";
-import type { ConfigCobro, Disponibles, MetodoPago, ModalidadTarjeta, Modelo, VentaIn, VentaVendedor } from "@/lib/types";
+import type {
+  ConfigCobro,
+  Disponibles,
+  Evento,
+  LugarVenta,
+  MetodoPago,
+  ModalidadTarjeta,
+  Modelo,
+  VentaIn,
+  VentaVendedor,
+} from "@/lib/types";
 
 /** Un par del ticket. La clave solo sirve para que React distinga dos pares iguales. */
 interface Par {
@@ -48,10 +59,18 @@ export default function VenderPage() {
   const [promo, setPromo] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Solo el socio elige: "" = el Local; si no, el id de un evento abierto
+  const [eventoElegido, setEventoElegido] = useState("");
 
-  const enTianguis = user?.ubicacion?.tipo === "TIANGUIS";
-  const lugar = esSocio ? "Local" : (user?.ubicacion?.nombre ?? "");
-  const disponibles = useApi<Disponibles>(modelo && !enTianguis ? `/ventas/disponibles?modelo_id=${modelo.id}` : null);
+  const eventoId = esSocio && eventoElegido ? Number(eventoElegido) : null;
+  const abiertos = useApi<Evento[]>(esSocio ? "/eventos?estado=ABIERTO" : null);
+  const lugarVenta = useApi<LugarVenta>(user ? conQuery("/ventas/lugar", { evento_id: eventoId }) : null);
+  const lugarDatos = lugarVenta.datos;
+  const lugar = lugarDatos ? (lugarDatos.evento?.nombre ?? lugarDatos.ubicacion.nombre) : "";
+  const precioBase = (m: Modelo) => lugarDatos?.evento?.precio ?? m.precio_local;
+  const disponibles = useApi<Disponibles>(
+    modelo && lugarDatos ? conQuery("/ventas/disponibles", { modelo_id: modelo.id, evento_id: eventoId }) : null
+  );
   const cobro = useApi<ConfigCobro>(esSocio ? "/config/cobro" : null);
 
   const enTicket = (talla: string) => ticket.filter((p) => p.modelo.id === modelo?.id && p.talla === talla).length;
@@ -69,7 +88,7 @@ export default function VenderPage() {
 
   function agregar(talla: string) {
     if (!modelo) return;
-    setTicket((t) => [...t, { clave: siguienteClave++, modelo, talla, precio: Number(modelo.precio_local).toFixed(2) }]);
+    setTicket((t) => [...t, { clave: siguienteClave++, modelo, talla, precio: Number(precioBase(modelo)).toFixed(2) }]);
     setError(null);
   }
 
@@ -82,6 +101,7 @@ export default function VenderPage() {
     setEnviando(true);
     setError(null);
     const cuerpo: VentaIn = {
+      evento_id: eventoId,
       metodo_pago: metodo,
       modalidad_tarjeta: metodo === "TARJETA" ? modalidad : null,
       total_promocion: conPromo ? promo.trim() : null,
@@ -107,21 +127,42 @@ export default function VenderPage() {
     }
   }
 
-  if (enTianguis) {
+  function cambiarLugar(valor: string) {
+    // Otro lugar tiene otros pares y otro precio: el ticket empieza de nuevo
+    setEventoElegido(valor);
+    setTicket([]);
+    setModelo(null);
+    setError(null);
+  }
+
+  const subtitulo = lugar ? `Vendiendo en: ${lugar}` : "";
+
+  // El vendedor de tianguis sin evento abierto (409) no tiene dónde vender
+  if (!esSocio && lugarVenta.error && !lugarDatos) {
     return (
-      <AppShell title="Vender" subtitle={`Punto de venta: ${lugar}`}>
-        <Vacio
-          titulo="Ventas de tianguis en camino"
-          texto="Las ventas en tianguis se habilitan con los eventos de tianguis. Por ahora solo se vende en el Local."
-        />
+      <AppShell title="Vender" subtitle={user?.ubicacion?.nombre}>
+        <Vacio titulo={lugarVenta.error} texto="Pide a un socio que abra el evento de hoy." />
       </AppShell>
     );
   }
 
   return (
-    <AppShell title="Vender" subtitle={`Punto de venta: ${lugar}`}>
+    <AppShell title="Vender" subtitle={subtitulo}>
       <Toast toast={toast} onCerrar={cerrar} />
       <div className="mx-auto max-w-2xl space-y-4 pb-4">
+        {esSocio && (abiertos.datos ?? []).length > 0 && (
+          <Campo etiqueta="Lugar de venta">
+            <select value={eventoElegido} onChange={(e) => cambiarLugar(e.target.value)} className="campo">
+              <option value="">Local</option>
+              {(abiertos.datos ?? []).map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.tianguis.nombre} · {fechaCorta(ev.fecha)} · {formatMXN(ev.precio)}
+                </option>
+              ))}
+            </select>
+          </Campo>
+        )}
+        <AlertaError mensaje={lugarVenta.error} />
         <section className="tarjeta space-y-4 p-4">
           <BuscadorModelo onElegir={setModelo} placeholder="Buscar modelo para vender" />
           {modelo && (
@@ -132,7 +173,7 @@ export default function VenderPage() {
                   <p className="truncate font-bold">
                     {modelo.marca} {modelo.nombre}
                   </p>
-                  <p className="cifra text-brand-muted">{formatMXN(modelo.precio_local)}</p>
+                  <p className="cifra text-brand-muted">{formatMXN(precioBase(modelo))}</p>
                 </div>
                 <button type="button" className="btn btn-neutro btn-chico" onClick={() => setModelo(null)} aria-label="Quitar modelo">
                   <X className="h-4 w-4" />

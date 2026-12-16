@@ -249,11 +249,17 @@ export default function InventarioPage() {
               </span>
             )}
           </div>
-          <TablaInventario filas={filas} socio={socio} onAjustar={ubicacion ? setCelda : undefined} />
+          <TablaInventario
+            filas={filas}
+            socio={socio}
+            onAjustar={ubicacion?.tipo === "LOCAL" ? setCelda : undefined}
+          />
           <p className="mt-2 text-xs text-brand-muted">
-            {ubicacion
+            {ubicacion?.tipo === "LOCAL"
               ? "Toca un número para corregir la existencia."
-              : "Elige una ubicación para poder corregir existencias."}
+              : ubicacion
+                ? "Incluye lo que hay en sus eventos abiertos. Las correcciones se hacen en el Local."
+                : "Elige el Local para poder corregir existencias."}
           </p>
         </>
       ) : (

@@ -121,6 +121,7 @@ export type EstadoVenta = "ACTIVA" | "CANCELADA";
 export type Disponibles = Record<string, number>;
 
 export interface VentaIn {
+  evento_id?: number | null; // solo el socio elige; al vendedor el servidor le pone el de su tianguis
   metodo_pago: MetodoPago;
   modalidad_tarjeta: ModalidadTarjeta | null;
   total_promocion: string | null;
