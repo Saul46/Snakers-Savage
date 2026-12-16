@@ -320,6 +320,10 @@ class VentaIn(BaseModel):
             raise PydanticCustomError("modalidad_requerida", "con tarjeta elige contado o meses sin intereses")
         if self.metodo_pago != MetodoPago.TARJETA and self.modalidad_tarjeta:
             raise PydanticCustomError("modalidad_sin_tarjeta", "la modalidad solo aplica a pagos con tarjeta")
+        if self.total_promocion is not None and self.total_promocion < Decimal("0.01") * len(self.renglones):
+            raise PydanticCustomError(
+                "promocion_insuficiente", "el total de promoción debe dar al menos $0.01 por par"
+            )
         return self
 
 

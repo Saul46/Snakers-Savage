@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { TicketVenta } from "@/components/TicketVenta";
 import { AlertaError, Campo, Cargando, InsigniaSocio, Modal, Toast, Vacio } from "@/components/ui";
-import { api, mensajeError } from "@/lib/api";
+import { ApiError, api, mensajeError } from "@/lib/api";
 import { formatMXN } from "@/lib/format";
 import { useHoy, useToast } from "@/lib/hooks";
 import type { ClaveSocio, Venta } from "@/lib/types";
@@ -126,6 +126,14 @@ export default function VentasPage() {
       mostrar("Venta cancelada; los pares regresaron a su dueño");
     } catch (err) {
       setErrorCancelar(mensajeError(err, "No se pudo cancelar la venta"));
+      // 409: el otro socio ya la canceló. Se trae como quedó para que la tarjeta no siga viéndose activa.
+      if (err instanceof ApiError && err.status === 409) {
+        const id = cancelando.id;
+        api.get<Venta>(`/ventas/${id}`).then(
+          (v) => setVentas((prev) => (prev ?? []).map((x) => (x.id === v.id ? v : x))),
+          () => undefined
+        );
+      }
     } finally {
       setEnviando(false);
     }

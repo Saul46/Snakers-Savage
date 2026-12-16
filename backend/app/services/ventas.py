@@ -1,6 +1,5 @@
 """Registrar y cancelar ventas. Cada operación es una sola transacción: todo o nada."""
 from collections.abc import Callable
-from datetime import datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -137,7 +136,7 @@ def cancelar_venta(db: Session, usuario: Usuario, venta_id: int, motivo: str) ->
         for r in sorted(venta.renglones, key=lambda r: (r.modelo_id, r.talla, r.socio_id)):
             sumar_existencia(db, r.modelo_id, r.talla, r.socio_id, venta.ubicacion_id, 1)
         venta.estado = EstadoVenta.CANCELADA
-        venta.cancelada_en = datetime.now()
+        venta.cancelada_en = func.now()  # mismo reloj que la fecha de venta (la BD)
         venta.cancelada_por_id = usuario.id
         venta.motivo_cancelacion = motivo
         db.add(Bitacora(usuario_id=usuario.id, accion="CANCELACION_VENTA", detalle={

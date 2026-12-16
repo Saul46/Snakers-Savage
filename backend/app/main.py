@@ -70,6 +70,7 @@ _TIPOS_PROPIOS = {
     "admin_con_ubicacion",
     "modalidad_requerida",
     "modalidad_sin_tarjeta",
+    "promocion_insuficiente",
 }
 
 

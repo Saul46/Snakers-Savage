@@ -64,7 +64,8 @@ export default function VenderPage() {
   const cobro = useApi<ConfigCobro>(esSocio ? "/config/cobro" : null);
 
   const enTicket = (talla: string) => ticket.filter((p) => p.modelo.id === modelo?.id && p.talla === talla).length;
-  const preciosOk = ticket.every((p) => precioValido(p.precio));
+  // Con promoción los precios por par no se usan (y sus campos se bloquean): no deben frenar el cobro
+  const preciosOk = conPromo || ticket.every((p) => precioValido(p.precio));
   const promoOk = !conPromo || precioValido(promo);
   const totalCentavos = conPromo
     ? precioValido(promo) ? centavos(promo) : 0
@@ -93,7 +94,11 @@ export default function VenderPage() {
       metodo_pago: metodo,
       modalidad_tarjeta: metodo === "TARJETA" ? modalidad : null,
       total_promocion: conPromo ? promo.trim() : null,
-      renglones: ticket.map((p) => ({ modelo_id: p.modelo.id, talla: p.talla, precio: p.precio.trim() })),
+      renglones: ticket.map((p) => ({
+        modelo_id: p.modelo.id,
+        talla: p.talla,
+        precio: precioValido(p.precio) ? p.precio.trim() : null,
+      })),
     };
     try {
       const venta = await api.post<VentaVendedor>("/ventas", cuerpo);

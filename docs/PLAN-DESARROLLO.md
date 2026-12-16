@@ -39,6 +39,7 @@ Decisiones mías (se pueden corregir):
 - Es la misma regla de Koala: 3 % + $1.00 por transacción. Las MSI suman 4.57 % (3 meses), 7.57 % (6) o 11.07 % (9). El IVA de 16 % se cobra sobre la comisión, nunca sobre el importe. Cada parte se redondea half-up a centavos. Las tasas viven en una tabla configurable. Detalle y casos de prueba: `comisiones-tarjeta.md`.
 - La comisión **se le descuenta al dueño del par**. En un ticket con varios pares, la comisión total (con el $1 fijo y el IVA) se reparte en proporción al importe de cada renglón.
 - Cada renglón guarda su precio, su comisión y su neto tal como estaban al momento de la venta.
+- Con tarjeta, un par muy barato puede quedar con neto negativo, porque el cargo fijo se reparte entre los pares; se permite.
 
 ### 2.4 Cobro y cancelación (decididos en la Fase 2; se pueden corregir)
 - Un ticket se paga con **un solo método**: efectivo, tarjeta (contado, 3, 6 o 9 MSI) o transferencia. Si el cliente paga una parte de cada forma, se registran dos tickets. Efectivo y transferencia no llevan comisión.
