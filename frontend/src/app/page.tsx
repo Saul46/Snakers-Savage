@@ -54,7 +54,7 @@ function DesglosePorDia({ resumen, orden, soloConVentas }: { resumen: ResumenSoc
   return (
     <section className="tarjeta p-4" aria-label="Neto por día">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-lg uppercase">Neto por día</h2>
+        <h2 className="titulo-seccion">Neto por día</h2>
         <ul className="flex gap-4 text-xs text-brand-muted" aria-label="Leyenda">
           {orden.map((c) => (
             <li key={c} className="flex items-center gap-1.5">

@@ -273,7 +273,7 @@ export default function InventarioPage() {
         />
       )}
 
-      <h2 className="mt-10 mb-3 font-display text-xl tracking-wide uppercase">Últimos ajustes</h2>
+      <h2 className="mt-10 mb-3 titulo-seccion text-xl">Últimos ajustes</h2>
       <AlertaError mensaje={ajustes.error} className="mb-3" />
       {ajustes.cargando && !ajustes.datos ? <Cargando filas={2} /> : <UltimosAjustes ajustes={ajustes.datos ?? []} />}
 

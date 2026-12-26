@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import schemas
 from ..models import (
     Bitacora,
+    Cambio,
     EstadoEvento,
     EstadoVenta,
     EventoTianguis,
@@ -23,6 +24,7 @@ from ..models import (
     VentaRenglon,
 )
 from ..tallas import TALLAS, texto_talla
+from ..texto import sin_acentos
 from .asignacion import asignar_par, volado_seguro
 from .comisiones import calcular_comision, cargar_tasas, q, repartir_igual, repartir_proporcional
 from .inventario import sumar_existencia, ubicacion_local
@@ -140,6 +142,73 @@ def disponibles(db: Session, usuario: Usuario, modelo_id: int, evento_id: int | 
     return {texto_talla(t): por_talla.get(texto_talla(t), 0) for t in TALLAS}
 
 
+def modelos_disponibles(
+    db: Session, usuario: Usuario, q: str | None = None, evento_id: int | None = None
+) -> list[Modelo]:
+    """Modelos activos con al menos un par en el lugar donde vende el usuario (el buscador de Vender).
+
+    El vendedor de un tianguis solo ve lo que se llevó al evento; el del Local, lo del Local.
+    """
+    ubicacion, _ = ubicacion_de_venta(db, usuario, evento_id)
+    con_pares = (
+        select(Existencia.modelo_id)
+        .where(Existencia.ubicacion_id == ubicacion.id, Existencia.cantidad > 0)
+        .distinct()
+    )
+    modelos = db.scalars(
+        select(Modelo).where(Modelo.activo == True, Modelo.id.in_(con_pares))  # noqa: E712
+        .order_by(Modelo.marca, Modelo.nombre)
+    ).all()
+    if q and q.strip():
+        buscado = sin_acentos(q.strip())
+        modelos = [m for m in modelos if buscado in sin_acentos(f"{m.marca} {m.nombre}")]
+    return list(modelos)
+
+
+def existencias_del_lugar(
+    db: Session, usuario: Usuario, q: str | None = None, talla=None, evento_id: int | None = None
+) -> dict:
+    """Lo que hay para vender donde vende el usuario, por modelo y talla, sumando a los dos socios.
+
+    Es la consulta rápida del vendedor ("¿tienes el 5 de este?"): nunca dice de quién es cada par.
+    `talla` deja solo los modelos con al menos un par de esa talla.
+    """
+    ubicacion, evento = ubicacion_de_venta(db, usuario, evento_id)
+    filas = db.execute(
+        select(Existencia.modelo_id, Existencia.talla, func.sum(Existencia.cantidad))
+        .join(Modelo, Modelo.id == Existencia.modelo_id)
+        .where(Existencia.ubicacion_id == ubicacion.id, Existencia.cantidad > 0, Modelo.activo == True)  # noqa: E712
+        .group_by(Existencia.modelo_id, Existencia.talla)
+    ).all()
+    por_modelo: dict[int, dict[str, int]] = {}
+    for modelo_id, t, n in filas:
+        por_modelo.setdefault(modelo_id, {})[texto_talla(t)] = int(n)
+    if talla is not None:
+        por_modelo = {m: c for m, c in por_modelo.items() if c.get(texto_talla(talla), 0) > 0}
+    modelos = db.scalars(
+        select(Modelo).where(Modelo.id.in_(list(por_modelo))).order_by(Modelo.marca, Modelo.nombre)
+    ).all()
+    if q and q.strip():
+        buscado = sin_acentos(q.strip())
+        modelos = [m for m in modelos if buscado in sin_acentos(f"{m.marca} {m.nombre}")]
+    lugar = {
+        "ubicacion": ubicacion,
+        "evento": {"id": evento.id, "nombre": ubicacion.nombre, "precio": evento.precio} if evento else None,
+    }
+    return {
+        "lugar": lugar,
+        "modelos": [
+            {
+                "modelo": m,
+                "precio": evento.precio if evento else m.precio_local,
+                "tallas": {texto_talla(t): por_modelo[m.id].get(texto_talla(t), 0) for t in TALLAS},
+                "total": sum(por_modelo[m.id].values()),
+            }
+            for m in modelos
+        ],
+    }
+
+
 def con_relaciones(db: Session):
     return db.query(Venta).options(
         selectinload(Venta.usuario),
@@ -158,6 +227,16 @@ def cancelar_venta(db: Session, usuario: Usuario, venta_id: int, motivo: str) ->
             raise HTTPException(status_code=404, detail="Esa venta no existe")
         if venta.estado == EstadoVenta.CANCELADA:
             raise HTTPException(status_code=409, detail="La venta ya estaba cancelada")
+        if db.scalar(select(Cambio.id).where(Cambio.venta_diferencia_id == venta.id).limit(1)) is not None:
+            raise HTTPException(status_code=409, detail="Es la diferencia de un cambio: cancela la venta original")
+        # Las diferencias cobradas por cambios de esta venta se cancelan con ella (se bloquean después de la venta)
+        diferencias = db.scalars(
+            select(Venta)
+            .join(Cambio, Cambio.venta_diferencia_id == Venta.id)
+            .where(Cambio.venta_id == venta.id, Venta.estado == EstadoVenta.ACTIVA)
+            .order_by(Venta.id)
+            .with_for_update(of=Venta)
+        ).all()
         # Si se vendió en un evento: se bloquea el evento (antes que las existencias, como la venta y el cierre).
         # Si el evento ya cerró, el par regresa al Local, donde se puede volver a vender.
         destino = venta.ubicacion_id
@@ -167,19 +246,23 @@ def cancelar_venta(db: Session, usuario: Usuario, venta_id: int, motivo: str) ->
         if evento is not None and evento.estado == EstadoEvento.CERRADO:
             destino = ubicacion_local(db).id
         # Orden global de bloqueo (modelo, talla, socio), el mismo que usa la venta: así no se traban
-        for r in sorted(venta.renglones, key=lambda r: (r.modelo_id, r.talla, r.socio_id)):
+        # (si hubo cambios, el renglón ya es el par que se llevó el cliente: ese es el que regresa)
+        pares = [r for r in venta.renglones if not r.diferencia_cambio]
+        for r in sorted(pares, key=lambda r: (r.modelo_id, r.talla, r.socio_id)):
             sumar_existencia(db, r.modelo_id, r.talla, r.socio_id, destino, 1)
-        venta.estado = EstadoVenta.CANCELADA
-        venta.cancelada_en = func.now()  # mismo reloj que la fecha de venta (la BD)
-        venta.cancelada_por_id = usuario.id
-        venta.motivo_cancelacion = motivo
+        for v in (venta, *diferencias):
+            v.estado = EstadoVenta.CANCELADA
+            v.cancelada_en = func.now()  # mismo reloj que la fecha de venta (la BD)
+            v.cancelada_por_id = usuario.id
+            v.motivo_cancelacion = motivo
         db.add(Bitacora(usuario_id=usuario.id, accion="CANCELACION_VENTA", detalle={
             "venta_id": venta.id,
             "total": str(venta.total),
+            "diferencias_canceladas": [v.id for v in diferencias],
             "motivo": motivo,
             "pares": [
                 {"modelo": f"{r.modelo.marca} {r.modelo.nombre}", "talla": texto_talla(r.talla), "socio": r.socio.clave}
-                for r in venta.renglones
+                for r in pares
             ],
         }))
         db.commit()

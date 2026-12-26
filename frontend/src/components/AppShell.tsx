@@ -16,8 +16,8 @@ function MenuLateral() {
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-brand-border bg-brand-surface md:flex">
-      <Link href={inicioSegunRol(esSocio)} className="mx-6 mt-7 mb-9 block w-fit">
-        <Marca className="text-2xl" />
+      <Link href={inicioSegunRol(esSocio)} className="mx-6 mt-7 mb-8 block w-fit">
+        <Marca className="text-xl" />
       </Link>
 
       <nav aria-label="Principal" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
@@ -29,9 +29,9 @@ function MenuLateral() {
               key={ruta.href}
               href={ruta.href}
               aria-current={activo ? "page" : undefined}
-              className={`flex items-center gap-3 rounded-xl px-4 py-3 text-[15px] transition ${
+              className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[15px] transition ${
                 activo
-                  ? "bg-brand-primary/12 font-semibold text-brand-primary"
+                  ? "bg-brand-primary-suave font-semibold text-brand-primary"
                   : "font-medium text-brand-muted hover:bg-brand-raised hover:text-brand-text"
               }`}
             >
@@ -43,7 +43,7 @@ function MenuLateral() {
       </nav>
 
       <div className="m-3 flex items-center gap-3 rounded-2xl bg-brand-raised p-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-primary font-bold text-black">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-primary font-bold text-brand-on-primary">
           {iniciales(user?.nombre)}
         </span>
         <div className="min-w-0 flex-1">
@@ -77,12 +77,12 @@ function BotonBarra({
     <>
       <span
         className={`grid h-8 w-10 place-items-center rounded-full transition ${
-          activo ? "bg-brand-primary text-black" : "text-brand-muted"
+          activo ? "bg-brand-primary-suave text-brand-primary" : "text-brand-muted"
         }`}
       >
         <Icon className="h-[18px] w-[18px]" />
       </span>
-      <span className={`max-w-full truncate text-[10px] leading-none ${activo ? "font-bold" : "font-medium text-brand-muted"}`}>
+      <span className={`max-w-full truncate text-[11px] leading-none ${activo ? "font-bold text-brand-primary" : "font-medium text-brand-muted"}`}>
         {texto}
       </span>
     </>
@@ -119,7 +119,7 @@ function BarraInferior() {
                   onClick={() => setMasAbierto(false)}
                   aria-current={activo ? "page" : undefined}
                   className={`flex items-center gap-3 rounded-xl px-4 py-3 text-[15px] ${
-                    activo ? "bg-brand-primary/12 font-semibold text-brand-primary" : "font-medium"
+                    activo ? "bg-brand-primary-suave font-semibold text-brand-primary" : "font-medium"
                   }`}
                 >
                   <Icon className="h-5 w-5 shrink-0" />
@@ -190,7 +190,7 @@ export function AppShell({
         <header className="sticky top-0 z-30 border-b border-brand-border/60 bg-brand-bg/85 backdrop-blur-md md:border-none">
           <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 pt-4 pb-3 md:px-8 md:pt-8 md:pb-5">
             <div className="min-w-0 flex-1">
-              <h1 className="truncate font-display text-2xl uppercase tracking-wide md:text-4xl">{title}</h1>
+              <h1 className="truncate font-display text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
               {subtitle && <p className="mt-0.5 truncate text-sm text-brand-muted">{subtitle}</p>}
             </div>
             <div className="flex shrink-0 items-center gap-2">

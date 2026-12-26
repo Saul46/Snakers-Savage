@@ -1,21 +1,27 @@
 @import "tailwindcss";
 
-/* Paleta Snakers Savage (provisional hasta tener logo y colores oficiales). Oscura, con verde de acento. */
+/* Paleta Snakers Savage (provisional hasta tener logo y colores oficiales).
+   Tema claro de alto contraste: se lee al sol en el tianguis. Fondo gris "suela", tarjetas blancas, tinta casi negra
+   y el verde de la marca en las acciones principales. */
 :root {
-  --brand-bg: #0E0F0E;
-  --brand-surface: #1A1C1A;
-  --brand-raised: #232623;
-  --brand-border: #2E322E;
-  --brand-primary: #2FBF71;
-  --brand-hover: #27A862;
-  --brand-text: #F2F2F2;
-  --brand-muted: #9AA39C;
-  /* Colores de los socios */
-  --socio-negro: #111111;
-  --socio-verde: #2FBF71;
-  /* Barras de gráficas: el negro de marca no se ve sobre el fondo oscuro (validado con la skill dataviz) */
-  --grafica-negro: #8A85E6;
-  --grafica-verde: #27A863;
+  --brand-bg: #EEF2F7;
+  --brand-surface: #FFFFFF;
+  --brand-raised: #F5F7FB;
+  --brand-border: #D5DCE6;
+  --brand-primary: #1F5FD6;
+  --brand-hover: #1A4FB5;
+  --brand-primary-suave: #E7EEFC;
+  --brand-on-primary: #FFFFFF;
+  --brand-text: #151A22;
+  --brand-muted: #525D6E;
+  --peligro: #B42318;
+  --peligro-suave: #FDECEA;
+  /* Colores de los socios (insignias con texto blanco) */
+  --socio-negro: #15191A;
+  --socio-verde: #17834C;
+  /* Barras de gráficas sobre blanco (validadas con la skill dataviz: el negro puro se lee gris) */
+  --grafica-negro: #3F55A6;
+  --grafica-verde: #1F9D5C;
 }
 
 @theme {
@@ -25,6 +31,10 @@
   --color-brand-border: var(--brand-border);
   --color-brand-primary: var(--brand-primary);
   --color-brand-hover: var(--brand-hover);
+  --color-brand-primary-suave: var(--brand-primary-suave);
+  --color-brand-on-primary: var(--brand-on-primary);
+  --color-peligro: var(--peligro);
+  --color-peligro-suave: var(--peligro-suave);
   --color-brand-text: var(--brand-text);
   --color-brand-muted: var(--brand-muted);
   --color-socio-negro: var(--socio-negro);
@@ -33,7 +43,7 @@
   --color-grafica-verde: var(--grafica-verde);
 
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-anton), var(--font-archivo), ui-sans-serif, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-archivo), ui-sans-serif, sans-serif;
 
   --animate-aparecer: aparecer 160ms ease-out;
   --animate-subir: subir 200ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
@@ -54,7 +64,9 @@ body {
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
-  color-scheme: dark;
+  color-scheme: light;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .cifra {
@@ -62,7 +74,7 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--brand-primary) 70%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--brand-primary) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -72,36 +84,48 @@ body {
 
 @layer components {
   .campo {
-    @apply w-full rounded-xl border border-brand-border bg-brand-bg px-3.5 py-2.5 text-sm text-brand-text placeholder:text-brand-muted/70 transition;
+    @apply w-full rounded-lg border border-brand-border bg-brand-surface px-3.5 py-2.5 text-[15px] text-brand-text placeholder:text-brand-muted/80 transition;
   }
   .campo:focus {
     @apply border-brand-primary outline-none ring-4 ring-brand-primary/15;
   }
   .campo:disabled {
-    @apply opacity-60;
+    @apply bg-brand-raised opacity-70;
+  }
+  .campo[aria-invalid="true"] {
+    @apply border-peligro ring-peligro/15;
   }
   .etiqueta {
-    @apply mb-1.5 block text-[13px] font-semibold text-brand-text;
+    @apply mb-1.5 block text-sm font-semibold text-brand-text;
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[15px] font-semibold transition select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
   }
   .btn-primario {
-    @apply bg-brand-primary text-[#06140C] hover:bg-brand-hover;
+    @apply bg-brand-primary text-brand-on-primary shadow-sm hover:bg-brand-hover;
   }
   .btn-neutro {
-    @apply bg-brand-raised text-brand-text border border-brand-border hover:border-brand-muted;
+    @apply border border-brand-border bg-brand-surface text-brand-text hover:border-brand-muted hover:bg-brand-raised;
   }
   .btn-peligro {
-    @apply bg-red-500/10 text-red-300 hover:bg-red-500/20;
+    @apply bg-peligro-suave text-peligro hover:bg-peligro hover:text-white;
+  }
+  .btn-peligro-fuerte {
+    @apply bg-peligro text-white hover:bg-[#8F1C13];
   }
   .btn-chico {
-    @apply rounded-lg px-3 py-1.5 text-xs;
+    @apply min-h-9 rounded-md px-3 py-1.5 text-sm;
   }
 
+  /* Tarjeta: superficie blanca con borde fino; la sombra es mínima para no parecer kit */
   .tarjeta {
-    @apply rounded-2xl border border-brand-border bg-brand-surface;
+    @apply rounded-xl border border-brand-border bg-brand-surface;
+  }
+
+  /* Títulos de sección: tipografía de títulos en minúsculas normales, nunca en mayúsculas */
+  .titulo-seccion {
+    @apply font-display text-lg font-bold tracking-tight text-brand-text;
   }
 }
 

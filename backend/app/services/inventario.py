@@ -136,7 +136,7 @@ def tabla_inventario(
     q: str | None,
     solo_con_existencia: bool,
 ) -> list[dict]:
-    """Una fila por modelo con las 12 tallas y lo que tiene cada socio. Sin ubicación, suma todas."""
+    """Una fila por modelo con las 15 tallas y lo que tiene cada socio. Sin ubicación, suma todas."""
     socios = {s.id: s.clave for s in db.query(Socio).all()}
     consulta = (
         db.query(Existencia.modelo_id, Existencia.talla, Existencia.socio_id, func.sum(Existencia.cantidad))

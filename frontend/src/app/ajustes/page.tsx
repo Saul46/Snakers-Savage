@@ -109,9 +109,9 @@ export default function AjustesPage() {
         ) : (
           <>
             <section className="tarjeta p-4">
-              <h2 className="font-display text-lg uppercase">Meses sin intereses</h2>
+              <h2 className="titulo-seccion">Meses sin intereses</h2>
               <p className="text-sm text-brand-muted">Tasa extra según la modalidad. Contado no lleva tasa extra.</p>
-              <ul className="divide-y divide-white/10">
+              <ul className="divide-y divide-brand-border">
                 {datos.tasas.map((t) => (
                   <Fila
                     key={`${t.clave}-${version}`}
@@ -126,8 +126,8 @@ export default function AjustesPage() {
               </ul>
             </section>
             <section className="tarjeta p-4">
-              <h2 className="font-display text-lg uppercase">Cobro con tarjeta</h2>
-              <ul className="divide-y divide-white/10">
+              <h2 className="titulo-seccion">Cobro con tarjeta</h2>
+              <ul className="divide-y divide-brand-border">
                 {PARAMETROS.map((p) => (
                   <Fila
                     key={`${p.clave}-${version}`}
@@ -143,7 +143,7 @@ export default function AjustesPage() {
               </ul>
             </section>
             <section className="tarjeta p-4" aria-label="Ejemplos">
-              <h2 className="font-display text-lg uppercase">Así queda un cobro de $1,000</h2>
+              <h2 className="titulo-seccion">Así queda un cobro de $1,000</h2>
               <ul className="cifra mt-2 space-y-1 text-sm">
                 {datos.tasas.map((t) => (
                   <li key={t.clave} className="flex justify-between gap-2">

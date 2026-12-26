@@ -46,7 +46,7 @@ function Metodos({ por_metodo }: { por_metodo: Record<MetodoPago, TotalMetodo> }
 
 function ResumenCierre({ cierre, despues }: { cierre: Cierre; despues: string }) {
   return (
-    <div className="space-y-2 rounded-xl border border-white/10 p-3">
+    <div className="space-y-2 rounded-xl border border-brand-border p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-bold">Caja cerrada</p>
         <span className="text-xs text-brand-muted">{formatFechaHora(cierre.creado_en)}</span>
@@ -115,7 +115,7 @@ function MiCaja() {
     <section className="tarjeta space-y-4 p-4" aria-label="Mi caja de hoy">
       <Toast toast={toast} onCerrar={cerrar} />
       {dialogo}
-      <h2 className="font-display text-xl uppercase">Mi caja de hoy</h2>
+      <h2 className="titulo-seccion text-xl">Mi caja de hoy</h2>
       <AlertaError mensaje={corte.error} />
       {!datos ? (
         <Cargando filas={2} />
@@ -187,7 +187,7 @@ function CortesDelDia() {
 
   return (
     <section className="tarjeta space-y-4 p-4" aria-label="Cortes del día">
-      <h2 className="font-display text-xl uppercase">Cortes del día</h2>
+      <h2 className="titulo-seccion text-xl">Cortes del día</h2>
       <div className="grid gap-2 sm:grid-cols-3">
         <input
           type="date"
@@ -223,7 +223,7 @@ function CortesDelDia() {
         <>
           <ul className="space-y-3">
             {datos.por_vendedor.map((f) => (
-              <li key={f.usuario.id} className="space-y-3 rounded-xl border border-white/10 p-3">
+              <li key={f.usuario.id} className="space-y-3 rounded-xl border border-brand-border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-bold">{f.usuario.nombre}</p>
@@ -240,7 +240,7 @@ function CortesDelDia() {
               </li>
             ))}
           </ul>
-          <div className="cifra flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3 text-sm font-bold">
+          <div className="cifra flex flex-wrap justify-between gap-2 border-t border-brand-border pt-3 text-sm font-bold">
             <span>
               {datos.totales.tickets} {datos.totales.tickets === 1 ? "ticket" : "tickets"} · {datos.totales.pares}{" "}
               {datos.totales.pares === 1 ? "par" : "pares"}

@@ -32,11 +32,17 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <section className="relative flex flex-col justify-between overflow-hidden px-7 pt-12 pb-14 md:w-[46%] md:border-r md:border-brand-border md:bg-brand-surface md:p-14">
-        <Marca className="text-4xl md:text-5xl" />
-        <p className="mt-10 hidden max-w-sm font-display text-5xl uppercase leading-[1.05] md:block">
-          Cada par, <span className="text-brand-primary">con su dueño.</span>
-        </p>
+      <section className="relative flex flex-col justify-between overflow-hidden px-7 pt-12 pb-10 md:w-[46%] md:bg-brand-text md:p-14">
+        <span className="md:hidden">
+          <Marca className="text-2xl" />
+        </span>
+        <span className="hidden md:block">
+          <Marca className="text-3xl" claro />
+        </span>
+        <div className="hidden md:block">
+          <p className="max-w-sm font-display text-5xl leading-[1.05] font-bold tracking-tight text-white">Cada par, con su dueño.</p>
+          <p className="mt-4 max-w-sm text-white/70">Ventas, inventario y cortes del Local y de los tianguis, en un solo lugar.</p>
+        </div>
       </section>
 
       <section className="flex flex-1 items-start justify-center px-5 pb-10 md:items-center md:px-10">

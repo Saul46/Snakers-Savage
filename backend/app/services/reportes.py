@@ -5,16 +5,18 @@ from decimal import Decimal
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from ..models import (
     Bitacora,
+    Cambio,
     Corte,
     EstadoVenta,
     EventoTianguis,
     Existencia,
     MetodoPago,
     Modelo,
+    MotivoAsignacion,
     RolUsuario,
     Socio,
     Traspaso,
@@ -27,6 +29,27 @@ from ..models import (
 from .inventario import ids_de_ubicacion, ubicacion_local
 
 CERO = Decimal("0.00")
+
+
+def _cuenta_pares():
+    """Pares vendidos: los renglones que solo cobran la diferencia de un cambio no son pares."""
+    return func.count(VentaRenglon.id).filter(VentaRenglon.motivo != MotivoAsignacion.CAMBIO)
+
+
+# El par tal como se vendió: si el renglón se cambió, el que salió en la venta es el `sale_*` de su primer cambio.
+# Los reportes de tianguis cuentan con él lo que salió del evento; el dinero sigue con el dueño actual del renglón.
+_primer_cambio = (
+    select(Cambio.renglon_id, func.min(Cambio.id).label("cambio_id")).group_by(Cambio.renglon_id).subquery()
+)
+_original = aliased(Cambio)
+_SOCIO_VENDIDO = func.coalesce(_original.sale_socio_id, VentaRenglon.socio_id)
+_MODELO_VENDIDO = func.coalesce(_original.sale_modelo_id, VentaRenglon.modelo_id)
+
+
+def _con_par_vendido(consulta):
+    return consulta.outerjoin(_primer_cambio, _primer_cambio.c.renglon_id == VentaRenglon.id).outerjoin(
+        _original, _original.id == _primer_cambio.c.cambio_id
+    )
 
 
 def hoy(db: Session) -> date:
@@ -63,7 +86,7 @@ def _ventas_del_dia(db: Session, fecha: date, ubicacion_id: int | None, usuario_
     """(venta, pares) de un día, con usuario y ubicación cargados."""
     inicio, fin = limites_dia(fecha)
     pares = (
-        select(VentaRenglon.venta_id, func.count(VentaRenglon.id).label("pares"))
+        select(VentaRenglon.venta_id, _cuenta_pares().label("pares"))
         .group_by(VentaRenglon.venta_id)
         .subquery()
     )
@@ -237,7 +260,7 @@ def resumen_socios(db: Session, desde: date, hasta: date, ubicacion_id: int | No
         select(
             dia,
             VentaRenglon.socio_id,
-            func.count(VentaRenglon.id),
+            _cuenta_pares(),
             func.sum(VentaRenglon.precio),
             func.sum(VentaRenglon.comision),
             func.sum(VentaRenglon.neto),
@@ -275,11 +298,26 @@ def resumen_socios(db: Session, desde: date, hasta: date, ubicacion_id: int | No
 
 
 def resumen_evento(db: Session, evento: EventoTianguis) -> dict:
-    """Por socio: llevados = vendidos + regresados + en_evento (salvo cancelaciones después del cierre)."""
+    """Por socio: llevados + entraron por cambio = vendidos + salieron por cambio + regresados + en_evento.
+
+    `vendidos` cuenta los pares que salieron del evento en sus ventas, con el dueño que tenían al venderse: un cambio
+    hecho en otro lugar no los mueve. Los cambios hechos en el evento meten el par que regresa y sacan el nuevo.
+    El dinero (bruto, comisión, neto) es del dueño actual de cada renglón. No cuadra si se cancela una venta después
+    del cierre, o una venta del evento cuyo par ya se había cambiado en otro lugar.
+    """
     socios = db.query(Socio).order_by(Socio.id).all()
     clave_de = {s.id: s.clave for s in socios}
     por_socio = {
-        s.clave: {"llevados": 0, "vendidos": 0, "regresados": 0, "en_evento": 0, **_cifras_vacias()} for s in socios
+        s.clave: {
+            "llevados": 0,
+            "vendidos": 0,
+            "regresados": 0,
+            "en_evento": 0,
+            "entraron_por_cambio": 0,
+            "salieron_por_cambio": 0,
+            **_cifras_vacias(),
+        }
+        for s in socios
     }
     del_evento = Venta.ubicacion_id == evento.ubicacion_id
     llevados = db.execute(
@@ -291,9 +329,17 @@ def resumen_evento(db: Session, evento: EventoTianguis) -> dict:
     for socio_id, cantidad in llevados:
         por_socio[clave_de[socio_id]]["llevados"] = int(cantidad)
     vendidos = db.execute(
+        _con_par_vendido(
+            select(_SOCIO_VENDIDO, _cuenta_pares()).join(Venta, Venta.id == VentaRenglon.venta_id)
+        )
+        .where(del_evento, Venta.estado == EstadoVenta.ACTIVA)
+        .group_by(_SOCIO_VENDIDO)
+    ).all()
+    for socio_id, pares in vendidos:
+        por_socio[clave_de[socio_id]].update(vendidos=pares, pares=pares)
+    dinero = db.execute(
         select(
             VentaRenglon.socio_id,
-            func.count(VentaRenglon.id),
             func.sum(VentaRenglon.precio),
             func.sum(VentaRenglon.comision),
             func.sum(VentaRenglon.neto),
@@ -302,9 +348,17 @@ def resumen_evento(db: Session, evento: EventoTianguis) -> dict:
         .where(del_evento, Venta.estado == EstadoVenta.ACTIVA)
         .group_by(VentaRenglon.socio_id)
     ).all()
-    for socio_id, pares, bruto, comision, neto in vendidos:
-        c = por_socio[clave_de[socio_id]]
-        c.update(vendidos=pares, pares=pares, bruto=bruto, comision=comision, neto=neto)
+    for socio_id, bruto, comision, neto in dinero:
+        por_socio[clave_de[socio_id]].update(bruto=bruto, comision=comision, neto=neto)
+    # Cambios hechos en el evento (de cualquier venta): son movimientos de inventario, aunque luego se cancele la venta
+    movimientos = ((Cambio.sale_socio_id, "entraron_por_cambio"), (Cambio.entra_socio_id, "salieron_por_cambio"))
+    for columna, llave in movimientos:
+        for socio_id, cantidad in db.execute(
+            select(columna, func.count(Cambio.id))
+            .where(Cambio.ubicacion_id == evento.ubicacion_id)
+            .group_by(columna)
+        ).all():
+            por_socio[clave_de[socio_id]][llave] = cantidad
     quedan = db.execute(
         select(Existencia.socio_id, func.sum(Existencia.cantidad))
         .where(Existencia.ubicacion_id == evento.ubicacion_id)
@@ -322,7 +376,7 @@ def resumen_evento(db: Session, evento: EventoTianguis) -> dict:
             por_socio[clave]["regresados"] = cantidad
 
     pares = (
-        select(VentaRenglon.venta_id, func.count(VentaRenglon.id).label("pares"))
+        select(VentaRenglon.venta_id, _cuenta_pares().label("pares"))
         .group_by(VentaRenglon.venta_id)
         .subquery()
     )
@@ -341,18 +395,17 @@ def resumen_evento(db: Session, evento: EventoTianguis) -> dict:
 
 
 def reporte_tianguis(db: Session, desde: date, hasta: date) -> dict:
-    """Qué tianguis y qué modelos venden más en los eventos (ventas activas del rango)."""
+    """Qué tianguis y qué modelos venden más en los eventos (ventas activas del rango), con el modelo como se vendió."""
     validar_rango(desde, hasta)
     inicio, _ = limites_dia(desde)
     _, fin = limites_dia(hasta)
-    base = (
+    base = _con_par_vendido(
         select()
         .select_from(VentaRenglon)
         .join(Venta, Venta.id == VentaRenglon.venta_id)
         .join(EventoTianguis, EventoTianguis.ubicacion_id == Venta.ubicacion_id)
-        .where(Venta.estado == EstadoVenta.ACTIVA, Venta.fecha >= inicio, Venta.fecha < fin)
-    )
-    pares, bruto = func.count(VentaRenglon.id).label("pares"), func.sum(VentaRenglon.precio).label("bruto")
+    ).where(Venta.estado == EstadoVenta.ACTIVA, Venta.fecha >= inicio, Venta.fecha < fin)
+    pares, bruto = _cuenta_pares().label("pares"), func.sum(VentaRenglon.precio).label("bruto")
     tianguis = db.execute(
         base.add_columns(
             Ubicacion.id, Ubicacion.nombre, func.count(func.distinct(EventoTianguis.id)), pares, bruto
@@ -362,9 +415,9 @@ def reporte_tianguis(db: Session, desde: date, hasta: date) -> dict:
         .order_by(pares.desc(), Ubicacion.nombre)
     ).all()
     modelos = db.execute(
-        base.add_columns(VentaRenglon.modelo_id, pares, bruto)
-        .group_by(VentaRenglon.modelo_id)
-        .order_by(pares.desc(), bruto.desc(), VentaRenglon.modelo_id)
+        base.add_columns(_MODELO_VENDIDO, pares, bruto)
+        .group_by(_MODELO_VENDIDO)
+        .order_by(pares.desc(), bruto.desc(), _MODELO_VENDIDO)
         .limit(10)
     ).all()
     por_id = {m.id: m for m in db.scalars(select(Modelo).where(Modelo.id.in_([m[0] for m in modelos])))}

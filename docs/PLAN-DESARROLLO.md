@@ -64,8 +64,23 @@ Decisiones mías (se pueden corregir):
 - Filtrar por un tianguis (dashboard, Excel, feed, cortes e inventario) incluye todos sus eventos.
 - La asignación "uno y uno" se lleva por evento: cada evento empieza desde cero.
 
-### 2.7 Fuera de alcance por ahora
-Reparto de gastos semanal, gastos de tianguis, pago a vendedores, cambios y devoluciones, modo sin señal, bodega separada y quién pagó cada compra (se trata como un gasto único).
+### 2.7 Cambios de pares (agregados después de la Fase 4)
+
+- **Qué se cambia:** un par vendido, por otra talla u otro modelo (o el mismo, si tenía un defecto). No hay devoluciones de dinero.
+- **Quién y dónde:** los socios (desde Ventas o Vender) y el vendedor del lugar (desde Vender, botón **Cambio**). Se buscan por modelo y por fecha: sin fecha salen las de los últimos 30 días, y con fecha las de ese día, aunque sea más vieja. El vendedor solo ve las ventas de su lugar, sin socios ni comisiones.
+- **Inventario:** el par que regresa vuelve a su dueño en el lugar donde se hace el cambio; el nuevo sale de ahí con la regla "uno y uno".
+- **Dinero:** el renglón pasa a ser el par nuevo y su dinero (precio, comisión y neto, sin cambiar) le cuenta al dueño del par nuevo. El ticket conserva su fecha y su total.
+- **Diferencia:** se comparan precios de lista, así que un descuento (promoción o precio cambiado a mano) se conserva. Si la lista del par nuevo (en el lugar del cambio) es mayor que la del par que regresa, la diferencia se cobra en una venta aparte, del día del cambio, que no cuenta como par ni mueve inventario. Si cuesta menos, no se devuelve nada.
+- **Cancelar:** cancelar la venta original cancela también sus diferencias y regresa el par que se llevó el cliente. Una diferencia no se cancela sola.
+- **Resumen del evento:** los pares vendidos se cuentan con el dueño que tenían al salir del evento, así que un cambio hecho en otro lugar no lo descuadra. Los cambios hechos dentro del evento aparecen como "entraron" (el par que regresa) y "salieron" (el que se lleva). Siempre cuadra: llevados + entraron = vendidos + salieron + regresados + quedan. El dinero es del dueño del par que se llevó el cliente. El reporte de tianguis cuenta el modelo que salió del evento.
+- **Registro:** cada cambio queda en la bitácora (`CAMBIO_PAR`) con quién, cuándo, el par que salió, el que entró, la diferencia y el motivo.
+
+### 2.8 Existencias del vendedor
+
+El vendedor tiene la pantalla **Existencias**: cada modelo que hay en su lugar (el Local, o el evento abierto de su tianguis) con su precio y cuántos pares quedan de cada talla, sumando a los dos socios sin decir de quién son. Se busca por modelo y se filtra por talla para contestar rápido "¿tienes el 5?".
+
+### 2.9 Fuera de alcance por ahora
+Reparto de gastos semanal, gastos de tianguis, pago a vendedores, devoluciones de dinero, modo sin señal, bodega separada y quién pagó cada compra (se trata como un gasto único).
 
 ## 3. Arquitectura
 
@@ -106,7 +121,7 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 ### Fase 1. Catálogo e inventario (terminada en TenisV0.2.0)
 - CRUD de modelos con foto y de usuarios; se asigna socio o ubicación a cada uno.
 - Entrada de mercancía: modelo, tallas y cantidades, y la repartición Verde/Negro por talla. No se puede guardar si no cuadra.
-- Inventario en tabla: modelos en filas y tallas de 2.5 a 8 en columnas, Negro arriba y Verde abajo, con filtro por ubicación y por socio.
+- Inventario en tabla: modelos en filas y tallas de 2 a 9 en columnas, Negro arriba y Verde abajo, con filtro por ubicación y por socio.
 - Ajuste manual con motivo, registrado en la bitácora.
 
 **Listo cuando:** se captura una entrada de 25 pares repartidos 13/12 y la tabla lo muestra bien.

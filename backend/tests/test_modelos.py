@@ -43,10 +43,11 @@ def test_marca_vacia_422(client, admin_headers):
     assert r.status_code == 422
 
 
-def test_vendedor_ve_catalogo_pero_no_edita(client, vendedor_headers, crear_modelo):
+def test_vendedor_no_ve_el_catalogo_completo_ni_edita(client, vendedor_headers, crear_modelo):
+    """El vendedor solo ve los modelos con pares en su lugar (GET /ventas/modelos), nunca el catálogo entero."""
     m = crear_modelo()
-    assert client.get(URL, headers=vendedor_headers).status_code == 200
-    assert client.get(f"{URL}/{m['id']}", headers=vendedor_headers).status_code == 200
+    assert client.get(URL, headers=vendedor_headers).status_code == 403
+    assert client.get(f"{URL}/{m['id']}", headers=vendedor_headers).status_code == 403
     r = client.post(URL, headers=vendedor_headers, json={"marca": "A", "nombre": "B", "precio_local": "1"})
     assert r.status_code == 403
     assert client.post(f"{URL}/{m['id']}/desactivar", headers=vendedor_headers).status_code == 403

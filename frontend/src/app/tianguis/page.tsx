@@ -409,7 +409,7 @@ function SeccionReporte() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="tarjeta p-4" aria-label="Por tianguis">
-            <h2 className="mb-3 font-display text-lg uppercase">Por tianguis</h2>
+            <h2 className="mb-3 titulo-seccion">Por tianguis</h2>
             <Barras
               filas={d.tianguis.map((t) => ({
                 clave: String(t.id),
@@ -428,7 +428,7 @@ function SeccionReporte() {
             />
           </section>
           <section className="tarjeta p-4" aria-label="Modelos que más se venden">
-            <h2 className="mb-3 font-display text-lg uppercase">Modelos que más se venden</h2>
+            <h2 className="mb-3 titulo-seccion">Modelos que más se venden</h2>
             <Barras
               filas={d.modelos.map((m) => ({
                 clave: String(m.modelo.id),

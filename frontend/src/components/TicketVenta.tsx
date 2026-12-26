@@ -1,6 +1,7 @@
 "use client";
 
-import { Ban } from "lucide-react";
+import { ArrowLeftRight, Ban } from "lucide-react";
+import type { ParCambiable } from "@/components/CambioPar";
 import { FotoModelo } from "@/components/FotoModelo";
 import { Insignia, InsigniaSocio } from "@/components/ui";
 import { etiquetaTalla } from "@/lib/constants";
@@ -12,10 +13,12 @@ export function TicketVenta({
   venta,
   nueva = false,
   onCancelar,
+  onCambiar,
 }: {
   venta: Venta;
   nueva?: boolean;
   onCancelar: (v: Venta) => void;
+  onCambiar?: (p: ParCambiable) => void;
 }) {
   const cancelada = venta.estado === "CANCELADA";
   const pago =
@@ -52,8 +55,29 @@ export function TicketVenta({
               </p>
               <p className="flex flex-wrap items-center gap-1.5 text-xs text-brand-muted">
                 {etiquetaTalla(r.talla)} <InsigniaSocio clave={r.socio.clave} /> {NOMBRE_MOTIVO[r.motivo]}
+                {r.cambiado && <Insignia>Cambiado</Insignia>}
               </p>
             </div>
+            {!cancelada && !r.diferencia_cambio && onCambiar && (
+              <button
+                type="button"
+                className="btn btn-neutro btn-chico"
+                aria-label={`Cambiar ${r.modelo.nombre}, ${etiquetaTalla(r.talla)}`}
+                title="Cambiar este par"
+                onClick={() =>
+                  onCambiar({
+                    ventaId: venta.id,
+                    renglonId: r.id,
+                    modelo: r.modelo,
+                    talla: r.talla,
+                    precio: r.precio,
+                    precioLista: r.precio_lista,
+                  })
+                }
+              >
+                <ArrowLeftRight className="h-4 w-4" />
+              </button>
+            )}
             <div className="cifra text-right text-xs leading-tight">
               <p className="text-sm font-bold">{formatMXN(r.precio)}</p>
               {Number(r.comision) > 0 && <p className="text-brand-muted">− {formatMXN(r.comision)}</p>}

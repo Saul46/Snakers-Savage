@@ -29,7 +29,7 @@ docs/                        PLAN-DESARROLLO.md (negocio y fases), superpowers/p
 backend/                     Python 3.11, FastAPI 0.111, SQLAlchemy 2.0, Pydantic 2.7, PyJWT, bcrypt, Alembic 1.13, Pillow, openpyxl
   Dockerfile                 Usuario no root `tenis`, 1 worker, --proxy-headers --forwarded-allow-ips "*". ARG INSTALL_DEV=true → pytest/ruff
   app/config.py              settings (DATABASE_URL, JWT_SECRET_KEY ≥ 32, ADMIN_INITIAL_PASSWORD, FRONTEND_ORIGINS, MEDIA_DIR=/data/fotos). Sin las dos primeras no arranca
-  app/tallas.py              TALLAS (2.5 a 8, de medio en medio), validar_talla(), texto_talla(). Única fuente de tallas en el backend
+  app/tallas.py              TALLAS (2 a 9, de medio en medio), validar_talla(), texto_talla(). Única fuente de tallas en el backend
   app/database.py            engine, SessionLocal, Base, get_db()
   app/models.py              Todos los modelos y enums
   app/schemas.py             Todos los schemas Pydantic (validaciones con PydanticCustomError en español)
@@ -45,7 +45,10 @@ backend/                     Python 3.11, FastAPI 0.111, SQLAlchemy 2.0, Pydanti
                              exigir_abierto, traspasar (Local → evento), cerrar_evento (evento → Local)
   app/services/comisiones.py calcular_comision, repartir_proporcional, repartir_igual, cargar_tasas (puras salvo la última)
   app/services/asignacion.py asignar_par: la regla "uno y uno" (PLAN-DESARROLLO §2.1), con SELECT … FOR UPDATE
-  app/services/ventas.py     registrar_venta, cancelar_venta, disponibles, ubicacion_de_venta
+  app/services/ventas.py     registrar_venta, cancelar_venta (también cancela las diferencias de sus cambios), disponibles,
+                             ubicacion_de_venta, modelos_disponibles
+  app/services/cambios.py    cambiar_par (el cliente regresa un par y se lleva otro), ventas_cambiables
+  app/texto.py               sin_acentos (búsquedas sin acentos ni mayúsculas)
   app/services/reportes.py   hoy (current_date de la BD), limites_dia, corte_del_dia, mi_corte, cerrar_caja, rango_periodo, resumen_socios,
                              resumen_evento, reporte_tianguis
   app/services/excel.py      libro_reporte → bytes (.xlsx con hojas Resumen, Ventas y Cortes)
@@ -53,7 +56,7 @@ backend/                     Python 3.11, FastAPI 0.111, SQLAlchemy 2.0, Pydanti
                              modelos.py (/modelos y /fotos), entradas.py, inventario.py (/inventario, /inventario/ajustes, /bitacora),
                              cobro.py (/config), ventas.py, cortes.py, reportes.py (/reportes/socios, /tianguis y /excel), eventos.py
   app/migrations/versions/   0001_base, 0002_token_version, 0003_catalogo_inventario, 0004_ventas, 0005_cortes, 0006_tianguis,
-                             0007_traspasos
+                             0007_traspasos, 0008_cambios
   tests/                     pytest contra tenis_pos_test (se recrea en cada corrida; conftest.py)
 frontend/                    Next.js 16.5.0 (App Router), React 19.3, Tailwind v4, TypeScript, lucide-react
   AGENTS.md                  ¡Next 16 tiene cambios incompatibles! Lee node_modules/next/dist/docs/ antes de usar APIs de Next
@@ -66,8 +69,9 @@ frontend/                    Next.js 16.5.0 (App Router), React 19.3, Tailwind v
   src/context/AuthContext.tsx  Sesión (useSyncExternalStore sobre localStorage), guardas de ruta y revalidación con /auth/me
   src/components/            AppShell (menú lateral + barra inferior), ui.tsx (Modal, Toast, AlertaError, Campo, Vacio, Cargando,
                              Insignia, InsigniaSocio, Segmentado, useConfirmar), Marca (logo provisional en texto),
-                             FotoModelo (foto o iniciales de la marca), BuscadorModelo (busca modelos activos), TicketVenta (un ticket del feed),
-                             TablaInventario (modelos × tallas, Negro arriba y Verde abajo)
+                             FotoModelo (foto o iniciales de la marca), BuscadorModelo (catálogo, o `ruta="/ventas/modelos"` en Vender), TicketVenta (un ticket del feed),
+                             TablaInventario (modelos × tallas, Negro arriba y Verde abajo),
+                             CambioPar (FormCambio y VentasParaCambio: el cambio de un par, para Vender y Ventas)
 ```
 
 ## 3. Cómo correrlo
@@ -89,7 +93,7 @@ frontend/                    Next.js 16.5.0 (App Router), React 19.3, Tailwind v
 
 ## 4. Modelo de datos
 
-Enums: `RolUsuario` ADMIN|VENDEDOR · `TipoUbicacion` LOCAL|TIANGUIS|EVENTO · `EstadoEvento` ABIERTO|CERRADO · `MetodoPago` EFECTIVO|TARJETA|TRANSFERENCIA · `MotivoAsignacion` UNICO|ALTERNA|INICIO_MAS|VOLADO · `EstadoVenta` ACTIVA|CANCELADA.
+Enums: `RolUsuario` ADMIN|VENDEDOR · `TipoUbicacion` LOCAL|TIANGUIS|EVENTO · `EstadoEvento` ABIERTO|CERRADO · `MetodoPago` EFECTIVO|TARJETA|TRANSFERENCIA · `MotivoAsignacion` UNICO|ALTERNA|INICIO_MAS|VOLADO|CAMBIO (renglón que solo cobra la diferencia de un cambio: no es un par) · `EstadoVenta` ACTIVA|CANCELADA.
 
 | Tabla | Campos | Notas |
 |---|---|---|
@@ -101,19 +105,22 @@ Enums: `RolUsuario` ADMIN|VENDEDOR · `TipoUbicacion` LOCAL|TIANGUIS|EVENTO · `
 | `modelos` | marca, nombre (modelo y color), precio_local Numeric(10,2) > 0, foto (nombre del archivo), activo, creado_en | Único por (marca, nombre); el duplicado se busca sin mayúsculas → 409. Nunca se borran: se desactivan. `foto_url` = `/api/v1/fotos/<archivo>` |
 | `existencias` | modelo_id, talla Numeric(3,1), socio_id, ubicacion_id, cantidad | Única por (modelo, talla, socio, ubicación); CHECK `cantidad >= 0`. **Solo se mueve con `sumar_existencia`**: upsert si suma, UPDATE si resta; si quedaría negativa lanza `ExistenciaNegativa`. **Orden de bloqueo global (modelo, talla, socio)**: ventas, cancelaciones, entradas, traspasos y cierres mueven filas en ese orden para no trabarse entre sí. Lo que toca un evento (venta, cancelación, traspaso, cierre) bloquea **primero la fila del evento** y luego las existencias |
 | `entradas` / `entrada_detalle` | fecha, usuario, ubicación (siempre el Local), nota, total_pares / modelo, talla, socio, cantidad > 0 | Todo o nada: modelo inexistente → 404, desactivado → 422, y no se guarda ningún renglón |
-| `bitacora` | fecha, usuario, accion, detalle JSONB | `AJUSTE_INVENTARIO` con modelo, talla, socio, ubicación, antes, después y motivo. `CANCELACION_VENTA` con venta_id, total, motivo y pares (modelo, talla, socio). `CIERRE_CAJA` con corte_id, fecha, ubicación, esperado, contado y diferencia. `CIERRE_EVENTO` con evento_id, evento y regresados {NEGRO, VERDE} (el resumen del evento lee de aquí lo regresado) |
+| `bitacora` | fecha, usuario, accion, detalle JSONB | `AJUSTE_INVENTARIO` con modelo, talla, socio, ubicación, antes, después y motivo. `CANCELACION_VENTA` con venta_id, total, motivo y pares (modelo, talla, socio). `CIERRE_CAJA` con corte_id, fecha, ubicación, esperado, contado y diferencia. `CAMBIO_PAR` con cambio_id, venta_id, ubicación, sale y entra (modelo, talla, socio), diferencia, venta_diferencia_id y motivo. `CIERRE_EVENTO` con evento_id, evento y regresados {NEGRO, VERDE} (el resumen del evento lee de aquí lo regresado) |
 | `tasas_tarjeta` / `parametros_cobro` | clave, nombre, orden, tasa_msi Numeric(6,4) / clave, valor Numeric(6,4) | Sembradas: regular 0, msi3 0.0457, msi6 0.0757, msi9 0.1107; comision_base_pct 0.03, cargo_fijo 1.00, iva_comision 0.16. Se cambian con `PUT /config/...` |
 | `ventas` | fecha, usuario, ubicación, metodo_pago, modalidad_tarjeta (FK a tasas), total, total_promocion, comision_total, estado, cancelada_en/por, motivo_cancelacion | CHECK: TARJETA ⇔ hay modalidad. Nunca se borran: se cancelan completas |
 | `venta_renglones` | venta, modelo, talla, socio, motivo, precio_lista, precio > 0, comision, neto | Un renglón por par. Guarda el dinero tal como quedó al vender |
+| `cambios` | fecha, usuario, ubicación (donde se cambió), venta, renglón, sale_modelo/talla/socio, entra_modelo/talla/socio, diferencia, venta_diferencia (null si no hubo), motivo | El renglón original pasa a ser el par nuevo (su precio no cambia). La diferencia es una venta aparte con un renglón CAMBIO. **Los conteos de pares excluyen los renglones CAMBIO** (`_cuenta_pares` en reportes.py); el bruto sí los suma |
 | `cortes` | fecha (Date), usuario, ubicación (la asignada; ADMIN → Local), creado_en, efectivo_esperado, efectivo_contado, diferencia, totales JSONB, nota | Único por (usuario, fecha): cada quien cierra su caja una vez al día (409 si repite). Esperado = efectivo de sus ventas activas de hoy; diferencia = contado − esperado |
 
-Tallas: 2.5 a 8 de medio en medio, sin dama/caballero. Viven en `app/tallas.py` y `frontend/src/lib/constants.ts`; en JSON viajan como texto ("4", "4.5").
+Tallas: 2 a 9 de medio en medio (15), sin dama/caballero. Viven en `app/tallas.py` y `frontend/src/lib/constants.ts`; en JSON viajan como texto ("4", "4.5").
 
 Dinero: `Numeric(10,2)` ↔ `Decimal`, nunca float. En JSON viaja como texto; el frontend usa `formatMXN()`.
 
 Fechas: las ventas se guardan en hora local de Ciudad de México (la BD usa `America/Mexico_City`). Un día es `[fecha 00:00, fecha+1 00:00)` y "hoy" sale de `current_date` de la BD, nunca del reloj de Python. La semana va de lunes a domingo. Los reportes cuentan solo ventas ACTIVAS; el corte muestra las canceladas aparte y, si una venta en efectivo se cancela después del cierre, "vendido después del cierre" queda negativo.
 
 Ventas: `registrar_venta` hace todo en una transacción. Ordena los renglones por (modelo, talla) para que dos tickets tomen los bloqueos en el mismo orden; por cada par llama a `asignar_par` (bloquea las existencias de esa talla con `FOR UPDATE` en orden de socio y usa `populate_existing`), descuenta 1 con `sumar_existencia` y hace flush para que el siguiente par vea la alternancia. Si un par no tiene existencia → `SinExistencia` (409 que nombra el par) y no se guarda nada. Con promoción, el total se reparte igual (`repartir_igual`); con tarjeta, la comisión del ticket se reparte según el precio de cada renglón (`repartir_proporcional`). Los centavos sobrantes van al último renglón. Dónde se vende lo decide `ubicacion_de_venta`: el ADMIN en el Local o en el evento abierto que mande (`evento_id`); el vendedor del Local en el Local; el de tianguis en el evento abierto de su tianguis (sin evento → 409 "No hay un tianguis abierto en …"). En un evento el precio de lista es el del evento y la alternancia empieza desde cero. Cancelar una venta de un evento cerrado regresa el par al Local.
+
+Cambios (PLAN-DESARROLLO §2.7): `cambiar_par` bloquea la venta, luego el evento del lugar del cambio y luego las existencias en orden (modelo, talla): regresa el par a su dueño en el lugar del cambio y saca el nuevo con `asignar_par`. El renglón se reescribe con el par nuevo y conserva su dinero. Si el precio de lista del par nuevo (el del lugar del cambio) es mayor que el `precio_lista` del renglón, crea una venta de diferencia con un renglón CAMBIO que no mueve inventario; si cuesta menos, no devuelve nada.
 
 Fotos: se suben a `/data/fotos` (volumen `fotos_data`; respaldarlo en la Fase 5 junto con la BD). Solo JPG, PNG o WebP, de hasta 5 MB (más → 413) y 60 megapíxeles (más → 422); se guardan como WebP de 800 px máx. Reemplazar la foto borra la anterior. El frontend las reduce a 1600 px en JPEG antes de subirlas (`lib/imagen.ts`), porque las cámaras de 48-50 MP pasan de 5 MB. `subir_foto` es `def` (threadpool) para no congelar al único worker.
 
@@ -134,22 +141,26 @@ Auth: `Authorization: Bearer <JWT>` (HS256, 12 h, payload `sub`=id, `username`, 
 | POST `/ubicaciones` · PUT `/ubicaciones/{id}` · POST `/ubicaciones/{id}/desactivar` · `/activar` | admin | Alta y renombre de tianguis `{nombre}` (nombre repetido → 409) |
 | GET/POST `/eventos?tianguis_id=&estado=` · GET/PUT `/eventos/{id}` | admin | `{tianguis_id, fecha, precio, nota?}` / `{precio?, nota?}`. Abiertos primero. Otro abierto en ese tianguis o misma fecha → 409 |
 | POST/GET `/eventos/{id}/traspasos` · GET `/eventos/{id}/inventario` | admin | `{renglones: [{modelo_id, talla, negro, verde}]}` (1 a 200; 0 + 0 o repetido → 422). Evento cerrado → 409 |
-| POST `/eventos/{id}/cerrar` · GET `/eventos/{id}/resumen` | admin | `{evento, regresados}` / `{evento, por_socio: {llevados, vendidos, regresados, en_evento, bruto, comision, neto}, tickets, por_metodo, total}` |
+| POST `/eventos/{id}/cerrar` · GET `/eventos/{id}/resumen` | admin | `{evento, regresados}` / `{evento, por_socio: {llevados, vendidos, regresados, en_evento, entraron_por_cambio, salieron_por_cambio, bruto, comision, neto}, tickets, por_metodo, total}`. `vendidos` usa el par como se vendió (el `sale_*` del primer cambio del renglón); el dinero, el dueño actual. llevados + entraron = vendidos + salieron + regresados + en_evento |
 | GET `/socios` | admin | NEGRO y VERDE |
-| GET `/modelos?activos=true&q=` · GET `/modelos/{id}` | usuario | Catálogo. `q` busca en marca y nombre sin acentos ni mayúsculas |
+| GET `/modelos?activos=true&q=` · GET `/modelos/{id}` | admin | Catálogo completo. `q` busca en marca y nombre sin acentos ni mayúsculas (`app/texto.py` `sin_acentos`). El vendedor nunca lo ve |
 | POST `/modelos` · PUT `/modelos/{id}` · POST `/modelos/{id}/activar` · `/desactivar` | admin | `{marca, nombre, precio_local}`. Duplicado → 409 |
 | POST `/modelos/{id}/foto` | admin | Multipart, campo `archivo`. No imagen → 422; más de 5 MB → 413 |
 | GET `/fotos/{archivo}` | público | WebP con caché de un año (`immutable`) |
 | POST `/entradas` · GET `/entradas?limite=` · GET `/entradas/{id}` | admin | `{nota?, renglones: [{modelo_id, talla, total, negro, verde}]}`. Si negro + verde ≠ total, o si se repite un modelo y talla → 422 |
-| GET `/inventario?ubicacion_id=&socio=&q=&solo_con_existencia=true` | admin | Una fila por modelo: `{modelo, celdas: {"2.5": {NEGRO, VERDE}, …las 12}, total_negro, total_verde}`. Sin ubicación suma todas |
+| GET `/inventario?ubicacion_id=&socio=&q=&solo_con_existencia=true` | admin | Una fila por modelo: `{modelo, celdas: {"2": {NEGRO, VERDE}, …las 15}, total_negro, total_verde}`. Sin ubicación suma todas |
 | POST `/inventario/ajustes` | admin | `{modelo_id, talla, socio_clave, ubicacion_id, cantidad_nueva ≥ 0, motivo ≥ 3}` → `{antes, despues}`. Igual a la actual → 400. En un tianguis → 422; en un evento cerrado → 409 (en uno abierto bloquea primero el evento). Queda en la bitácora |
 | GET `/bitacora?accion=&limite=` | admin | Más recientes primero |
 | GET `/config/cobro` · PUT `/config/tasas/{clave}` · PUT `/config/parametros/{clave}` | admin | `{parametros, tasas}` / `{tasa_msi}` (0 ≤ x < 1) / `{valor}` (0 ≤ x < 100). Clave inexistente → 404 |
 | POST `/ventas` | usuario | `{evento_id? (solo socio), metodo_pago, modalidad_tarjeta?, total_promocion?, renglones: [{modelo_id, talla, precio?}]}` (1 a 50). El ADMIN recibe `VentaOut`; el VENDEDOR, `VentaVendedorOut` (sin socio, motivo, comisión ni neto). Sin existencia → 409; modelo desactivado → 422 |
-| GET `/ventas/disponibles?modelo_id=&evento_id=` | usuario | `{"2.5": n, …las 12}` en el lugar del usuario, sumando a los dos socios |
+| GET `/ventas/disponibles?modelo_id=&evento_id=` | usuario | `{"2": n, …las 15}` en el lugar del usuario, sumando a los dos socios |
+| GET `/ventas/modelos?q=&evento_id=` | usuario | El buscador de Vender: modelos activos con al menos un par en el lugar donde vende quien llama (el del tianguis, solo lo del evento). Sin evento abierto → 409 |
+| GET `/ventas/existencias?q=&talla=&evento_id=` | usuario | `{lugar, modelos: [{modelo, precio, tallas: {las 15}, total}]}`: lo que hay donde vende quien llama, sumando a los dos socios (nunca dice de quién es). `talla` deja los modelos con al menos un par de esa talla; talla inexistente → 422. Tianguis sin evento abierto → 409 |
 | GET `/ventas/lugar?evento_id=` | usuario | `{ubicacion, evento: {id, nombre, precio} \| null}`: dónde vende quien llama (sin socios) |
 | GET `/ventas?despues_de=&ubicacion_id=&limite=50` · GET `/ventas/{id}` | admin | Feed, más recientes primero. Con `despues_de`, solo las de id mayor (la pantalla consulta cada 3 s) |
-| POST `/ventas/{id}/cancelar` | admin | `{motivo ≥ 3}`. Regresa cada par a su dueño y lo anota en la bitácora. Ya cancelada → 409 |
+| GET `/ventas/cambiables?q=&fecha=` | usuario | Ventas activas que se pueden cambiar (el vendedor, solo las de su lugar, sin socios): sin `fecha`, las de los últimos 30 días; con `fecha`, las de ese día, aunque sea más vieja (futura → 422). Busca por modelo |
+| POST `/ventas/{id}/renglones/{renglon_id}/cambio` | usuario | `{modelo_id, talla, motivo ≥ 3, evento_id? (solo socio), metodo_pago?, modalidad_tarjeta?}` → `{id, diferencia, venta_diferencia_id}`. Si el nuevo cuesta más y no hay método → 422 "Elige cómo se paga la diferencia de $…". Venta cancelada → 409; renglón de diferencia → 422; vendedor con venta de otro lugar → 403; sin existencia → 409 sin mover nada |
+| POST `/ventas/{id}/cancelar` | admin | `{motivo ≥ 3}`. Regresa cada par a su dueño (el que se llevó el cliente, si hubo cambio), cancela las diferencias de sus cambios y lo anota en la bitácora. Ya cancelada → 409; una diferencia sola → 409 |
 | GET `/cortes/hoy` · POST `/cortes` | usuario | Mi caja de hoy (`CorteMioOut`, sin comisión: también es la vista del vendedor) / cerrarla con `{efectivo_contado ≥ 0, nota?}` → `CorteOut`. Segundo cierre del día → 409 |
 | GET `/cortes/dia?fecha=&ubicacion_id=&usuario_id=` · GET `/cortes?desde=&hasta=&usuario_id=` | admin | Una fila por usuario (`ubicaciones`: donde vendió y la de su cierre). Con filtro de lugar, las ventas son las de ese lugar, pero el cierre y "vendido después del cierre" son de toda su caja del día con totales por método, comisión, canceladas y su cierre, más los totales / los cierres registrados |
 | GET `/reportes/socios?periodo=dia\|semana\|mes&fecha=&ubicacion_id=` | admin | Pares, bruto, comisión y neto de NEGRO y VERDE, más `por_dia` con todos los días del período (sin `fecha`, hoy) |
@@ -171,10 +182,10 @@ Errores: `HTTPException` con `detail` en español. `ExistenciaNegativa` (y su hi
 - `api.get/post/put/del<T>(ruta)` con la ruta sin `/api/v1`. Ante un 401 (salvo en el login) borra la sesión y AuthProvider redirige a `/login`. En los `catch` usa `mensajeError(err, "...")`.
 - `useApi<T>(ruta | null)` → `{datos, error, cargando, recargar}`. Con `null` no hace la petición.
 - Sesión: `localStorage` `tenis_token` / `tenis_user`, evento `tenis:sesion`. `useAuth()` → `{user, token, esSocio, initialized, login, logout}`. AuthProvider revalida con `/auth/me` al cargar y al volver a la pestaña.
-- Rutas: **agrégalas solo en `RUTAS`** (`lib/rutas.ts`), con `soloSocio` si corresponde. Inicio: socio → `/`, vendedor → `/vender`. Un vendedor que entra a una ruta `soloSocio` termina en `/vender`. Para todos: `/vender` y `/corte` (mi caja de hoy; el socio además ve los cortes de cualquier día). Solo para socios: `/` Resumen (dashboard por socio con día/semana/mes y exportar a Excel), `/ajustes` (tasas de tarjeta; también con un enlace desde el Resumen), `/tianguis` (eventos, lugares y reporte) y `/tianguis/[id]` (armar, inventario, resumen y cierre del evento), y `/ventas` (con filtro de lugar) (feed en vivo: cada 3 s pide `despues_de` = último id − 20 y reemplaza por id, porque una venta lenta puede guardarse después de otra con id mayor; así también se ven las cancelaciones recientes. Recarga todo al volver a la pestaña), `/inventario` (solo se corrige en el Local), `/entradas`, `/modelos` y `/usuarios`. Las rutas anidadas cuentan como su padre (`esRutaActiva`). Barra inferior móvil: el socio ve las rutas sin `masMenu` (Inicio, Vender, Ventas, Inventario, Tianguis) y un botón **Más** con las demás; el vendedor ve todas las suyas. Con `cacheComponents`, `AuthProvider` va dentro de un `<Suspense>` en el layout raíz para que las rutas dinámicas (`/tianguis/[id]`) prerendericen.
+- Rutas: **agrégalas solo en `RUTAS`** (`lib/rutas.ts`), con `soloSocio` si corresponde. Inicio: socio → `/`, vendedor → `/vender`. Un vendedor que entra a una ruta `soloSocio` termina en `/vender`. Para todos: `/vender` y `/corte` (mi caja de hoy; el socio además ve los cortes de cualquier día). Solo para vendedores (`soloVendedor`): `/existencias` (qué tallas quedan de cada modelo en su lugar, con filtro por talla; el socio usa Inventario). Solo para socios: `/` Resumen (dashboard por socio con día/semana/mes y exportar a Excel), `/ajustes` (tasas de tarjeta; también con un enlace desde el Resumen), `/tianguis` (eventos, lugares y reporte) y `/tianguis/[id]` (armar, inventario, resumen y cierre del evento), y `/ventas` (con filtro de lugar) (feed en vivo: cada 3 s pide `despues_de` = último id − 20 y reemplaza por id, porque una venta lenta puede guardarse después de otra con id mayor; así también se ven las cancelaciones recientes. Recarga todo al volver a la pestaña), `/inventario` (solo se corrige en el Local), `/entradas`, `/modelos` y `/usuarios`. Las rutas anidadas cuentan como su padre (`esRutaActiva`). Barra inferior móvil: el socio ve las rutas sin `masMenu` (Inicio, Vender, Ventas, Inventario, Tianguis) y un botón **Más** con las demás; el vendedor ve todas las suyas. Con `cacheComponents`, `AuthProvider` va dentro de un `<Suspense>` en el layout raíz para que las rutas dinámicas (`/tianguis/[id]`) prerendericen.
 - Lint: la regla `react-hooks/set-state-in-effect` no permite `setState` síncrono dentro de un `useEffect`. Usa estado derivado, `useSyncExternalStore` o setState dentro de `.then`.
-- Gráficas: carga la skill `dataviz` antes de dibujar una. Las barras usan `grafica-negro` (#8A85E6) y `grafica-verde` (#27A863), validadas contra la superficie oscura: `socio-negro` no se ve sobre el fondo.
-- Estilo, provisional hasta tener logo y colores oficiales: tema oscuro, fondo `brand-bg` `#0E0F0E`, superficie `brand-surface`, primario verde `#2FBF71`, texto `brand-text`, secundario `brand-muted`. Colores de socio: `socio-negro` y `socio-verde` (`<InsigniaSocio clave>`). Fuentes: Archivo (`font-sans`) y Anton (`font-display`, títulos en mayúsculas). Clases: `campo`, `etiqueta`, `btn` + `btn-primario|btn-neutro|btn-peligro|btn-chico`, `tarjeta`, `cifra`. Confirmaciones con `useConfirmar()`, nunca `window.confirm`.
+- Gráficas: carga la skill `dataviz` antes de dibujar una. Las barras usan `grafica-negro` (#3F55A6, tinta índigo) y `grafica-verde` (#1F9D5C), validadas sobre blanco: el negro puro se lee como gris en una gráfica.
+- Estilo, provisional hasta tener logo y colores oficiales: **tema claro de alto contraste** (se lee al sol en el tianguis). Fondo `brand-bg` `#EEF2F7` (gris azulado), tarjetas `brand-surface` blancas, texto `brand-text` `#151A22`, secundario `brand-muted` `#525D6E`, primario azul `#1F5FD6` (hover `#1A4FB5`) con texto `brand-on-primary` blanco y su tono suave `brand-primary-suave` `#E7EEFC` (el azul pasa 4.5:1 sobre blanco, el fondo y el tono suave; provisional hasta tener el logo); errores con `peligro` / `peligro-suave`. Colores de socio: `socio-negro` (tinta) y `socio-verde`, siempre con el nombre escrito (`<InsigniaSocio clave>`). Fuentes: Archivo (`font-sans`, base 15 px) y Bricolage Grotesque (`font-display`) para títulos, **sin mayúsculas forzadas**. Clases: `campo`, `etiqueta`, `btn` + `btn-primario|btn-neutro|btn-peligro|btn-peligro-fuerte|btn-chico`, `tarjeta`, `titulo-seccion`, `cifra`. No uses colores sueltos (`text-black`, `red-300`, `white/10`): usa los tokens. En Vender, cada talla es una "etiqueta de caja": número grande, pares que quedan y un contador del color primario con lo que ya va en el ticket. Confirmaciones con `useConfirmar()`, nunca `window.confirm`.
 - Fotos: `<FotoModelo modelo className>` usa `<img>` con `API_BASE` delante (las fotos ya vienen reducidas; no uses next/image).
 - Alias de import: `@/*` → `src/*`.
 

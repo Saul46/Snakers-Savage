@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Punto de venta de Snakers Savage",
     start_url: "/",
     display: "standalone",
-    background_color: "#0E0F0E",
-    theme_color: "#0E0F0E",
+    background_color: "#EEF2F7",
+    theme_color: "#EEF2F7",
     lang: "es-MX",
     icons: [
       { src: "/icono-192.png", sizes: "192x192", type: "image/png" },
