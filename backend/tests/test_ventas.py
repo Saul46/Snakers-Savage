@@ -150,7 +150,7 @@ def test_disponibles_suma_los_dos_socios(client, vendedor_headers, crear_modelo,
     m = crear_modelo()
     existencias(m["id"], {"4": (1, 2), "8": (0, 1)})
     d = client.get(f"{URL}/disponibles?modelo_id={m['id']}", headers=vendedor_headers).json()
-    assert list(d) == ["2.5", "3", "3.5", "4", "4.5", "5", "5.5", "6", "6.5", "7", "7.5", "8"]
+    assert list(d) == ["2", "2.5", "3", "3.5", "4", "4.5", "5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9"]
     assert d["4"] == 3 and d["8"] == 1 and d["5"] == 0
 
 
@@ -179,7 +179,7 @@ def test_validaciones_422(client, admin_headers, crear_modelo, existencias):
         _venta([{"modelo_id": m["id"], "talla": "4", "precio": "0"}]),
         _venta(par, promo="0"),
         _venta([]),
-        _venta([{"modelo_id": m["id"], "talla": "9"}]),
+        _venta([{"modelo_id": m["id"], "talla": "9.5"}]),
     ]
     for c in casos:
         r = client.post(URL, headers=admin_headers, json=c)

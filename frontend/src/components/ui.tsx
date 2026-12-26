@@ -28,7 +28,7 @@ export function Modal({
   if (!abierto) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex animate-aparecer items-end justify-center overflow-y-auto bg-black/60 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex animate-aparecer items-end justify-center overflow-y-auto bg-[#151A22]/45 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCerrar();
       }}
@@ -72,12 +72,12 @@ export function Toast({ toast, onCerrar }: { toast: ToastData | null; onCerrar: 
       <div
         role="status"
         className={`flex animate-subir items-center gap-3 rounded-2xl p-3.5 pl-4 text-sm font-semibold shadow-2xl ${
-          exito ? "bg-brand-primary text-black" : "bg-red-600 text-white"
+          exito ? "bg-brand-primary text-brand-on-primary" : "bg-peligro text-white"
         }`}
       >
         {exito ? <CheckCircle2 className="h-5 w-5 shrink-0" /> : <AlertTriangle className="h-5 w-5 shrink-0" />}
         <span className="flex-1">{toast.texto}</span>
-        <button type="button" onClick={onCerrar} aria-label="Cerrar aviso" className="rounded-lg p-1 hover:bg-black/10">
+        <button type="button" onClick={onCerrar} aria-label="Cerrar aviso" className="rounded-lg p-1 hover:bg-white/15">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -89,7 +89,7 @@ export function Toast({ toast, onCerrar }: { toast: ToastData | null; onCerrar: 
 export function AlertaError({ mensaje, className = "" }: { mensaje: string | null | undefined; className?: string }) {
   if (!mensaje) return null;
   return (
-    <div role="alert" className={`flex items-start gap-2.5 rounded-xl bg-red-500/10 p-3.5 text-sm text-red-300 ${className}`}>
+    <div role="alert" className={`flex items-start gap-2.5 rounded-lg border border-peligro/25 bg-peligro-suave p-3.5 text-sm text-peligro ${className}`}>
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
       <span>{mensaje}</span>
     </div>
@@ -132,7 +132,7 @@ export function Cargando({ filas = 3 }: { filas?: number }) {
   return (
     <div className="grid gap-3" aria-busy="true" aria-label="Cargando">
       {Array.from({ length: filas }, (_, i) => (
-        <div key={i} className="h-20 animate-pulse rounded-2xl bg-brand-surface" />
+        <div key={i} className="h-20 animate-pulse rounded-xl bg-brand-border/45" />
       ))}
     </div>
   );
@@ -142,9 +142,9 @@ type TonoInsignia = "neutro" | "exito" | "apagado" | "peligro";
 
 const ESTILO_INSIGNIA: Record<TonoInsignia, string> = {
   neutro: "bg-brand-raised text-brand-text",
-  exito: "bg-brand-primary/15 text-brand-primary",
+  exito: "bg-brand-primary-suave text-brand-primary",
   apagado: "bg-brand-raised text-brand-muted",
-  peligro: "bg-red-500/15 text-red-400",
+  peligro: "bg-peligro-suave text-peligro",
 };
 
 export function Insignia({ tono = "neutro", children }: { tono?: TonoInsignia; children: React.ReactNode }) {
@@ -157,10 +157,10 @@ export function Insignia({ tono = "neutro", children }: { tono?: TonoInsignia; c
   );
 }
 
-/** Etiqueta con el color del socio: Negro (fondo negro con borde claro) o Verde. */
+/** Etiqueta con el color del socio: Negro (tinta) o Verde, siempre con el nombre escrito. */
 export function InsigniaSocio({ clave }: { clave: ClaveSocio }) {
   const estilo =
-    clave === "NEGRO" ? "bg-socio-negro text-white ring-1 ring-white/40" : "bg-socio-verde text-black";
+    clave === "NEGRO" ? "bg-socio-negro text-white" : "bg-socio-verde text-white";
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${estilo}`}>
       {NOMBRE_SOCIO[clave]}
@@ -202,7 +202,7 @@ export function useConfirmar() {
         <button
           type="button"
           onClick={() => cerrar(true)}
-          className={`btn flex-1 ${pendiente?.peligro ? "bg-red-600 text-white hover:bg-red-700" : "btn-primario"}`}
+          className={`btn flex-1 ${pendiente?.peligro ? "btn-peligro-fuerte" : "btn-primario"}`}
         >
           {pendiente?.confirmar}
         </button>
@@ -226,7 +226,7 @@ export function Segmentado<T extends string>({
   etiqueta: string;
 }) {
   return (
-    <div className="inline-flex gap-1 rounded-xl bg-brand-bg p-1" role="radiogroup" aria-label={etiqueta}>
+    <div className="inline-flex gap-1 rounded-lg border border-brand-border bg-brand-raised p-1" role="radiogroup" aria-label={etiqueta}>
       {opciones.map((op) => (
         <button
           key={op.valor}
@@ -234,8 +234,10 @@ export function Segmentado<T extends string>({
           role="radio"
           aria-checked={valor === op.valor}
           onClick={() => onCambiar(op.valor)}
-          className={`rounded-lg px-3 py-2 text-sm font-bold transition ${
-            valor === op.valor ? "bg-brand-primary text-black" : "text-brand-muted hover:text-brand-text"
+          className={`min-h-9 rounded-md px-3 py-1.5 text-sm font-semibold transition ${
+            valor === op.valor
+              ? "bg-brand-surface text-brand-text shadow-sm ring-1 ring-brand-border"
+              : "text-brand-muted hover:text-brand-text"
           }`}
         >
           {op.texto}

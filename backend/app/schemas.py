@@ -339,6 +339,8 @@ class RenglonVentaOut(_ConTalla):
     precio: Decimal
     comision: Decimal
     neto: Decimal
+    cambiado: bool = False  # el cliente cambió este par: el renglón ya es el par nuevo
+    diferencia_cambio: bool = False  # solo cobra la diferencia de un cambio (no es un par)
 
 
 class VentaOut(BaseModel):
@@ -363,9 +365,13 @@ class VentaOut(BaseModel):
 
 class RenglonVendedorOut(_ConTalla):
     model_config = ConfigDict(from_attributes=True)
+    id: int
     modelo: ModeloOut
     talla: Decimal
+    precio_lista: Decimal  # el precio del lugar al vender (no dice nada de socios): base de la diferencia de un cambio
     precio: Decimal
+    cambiado: bool = False
+    diferencia_cambio: bool = False
 
 
 class VentaVendedorOut(BaseModel):
@@ -390,6 +396,46 @@ class CancelacionIn(BaseModel):
         if len(v) < 3:
             raise PydanticCustomError("motivo_corto", "escribe el motivo (al menos 3 letras)")
         return v
+
+
+class CambioIn(BaseModel):
+    """El par que se lleva el cliente a cambio del que regresa. `evento_id`: solo socios (cambiar en un evento)."""
+
+    modelo_id: int
+    talla: Decimal
+    motivo: str = Field(max_length=200)
+    evento_id: int | None = None
+    metodo_pago: MetodoPago | None = None  # solo si el par nuevo cuesta más: cómo se paga la diferencia
+    modalidad_tarjeta: ModalidadTarjeta | None = None
+
+    @field_validator("talla", mode="before")
+    @classmethod
+    def _talla(cls, v) -> Decimal:
+        return validar_talla(v)
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 3:
+            raise PydanticCustomError("motivo_corto", "escribe el motivo (al menos 3 letras)")
+        return v
+
+    @model_validator(mode="after")
+    def _modalidad(self):
+        if self.metodo_pago == MetodoPago.TARJETA and not self.modalidad_tarjeta:
+            raise PydanticCustomError("modalidad_requerida", "con tarjeta elige contado o meses sin intereses")
+        if self.metodo_pago != MetodoPago.TARJETA and self.modalidad_tarjeta:
+            raise PydanticCustomError("modalidad_sin_tarjeta", "la modalidad solo aplica a pagos con tarjeta")
+        return self
+
+
+class CambioOut(BaseModel):
+    """Igual para socios y vendedores: no dice de quién es ningún par."""
+
+    id: int
+    diferencia: Decimal
+    venta_diferencia_id: int | None
 
 
 # --- Corte de caja ------------------------------------------------------------------------------------------------
@@ -617,6 +663,20 @@ class LugarVentaOut(BaseModel):
     evento: EventoLugar | None
 
 
+class ExistenciaModeloOut(BaseModel):
+    """Pares de un modelo en el lugar donde se vende, sumando a los dos socios (sin decir de quién son)."""
+
+    modelo: ModeloOut
+    precio: Decimal  # el del lugar: precio_local, o el del evento
+    tallas: dict[str, int]  # las 15 tallas
+    total: int
+
+
+class ExistenciasLugarOut(BaseModel):
+    lugar: LugarVentaOut
+    modelos: list[ExistenciaModeloOut]
+
+
 class CierreEventoOut(BaseModel):
     evento: EventoOut
     regresados: dict[str, int]
@@ -625,9 +685,11 @@ class CierreEventoOut(BaseModel):
 
 class ResumenEventoSocio(BaseModel):
     llevados: int
-    vendidos: int
+    vendidos: int  # pares que salieron del evento en sus ventas, con el dueño que tenían al venderse
     regresados: int
     en_evento: int
+    entraron_por_cambio: int  # pares que regresó un cliente en un cambio hecho en el evento
+    salieron_por_cambio: int  # pares que se llevó un cliente en un cambio hecho en el evento
     bruto: Decimal
     comision: Decimal
     neto: Decimal

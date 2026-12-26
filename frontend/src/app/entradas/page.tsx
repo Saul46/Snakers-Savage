@@ -115,7 +115,7 @@ function FilaTalla({ talla, reparto, onCambiar }: { talla: string; reparto: Repa
           >
             <ChevronLeft className="h-5 w-5" />
           </BotonRedondo>
-          <div className="flex h-2.5 flex-1 overflow-hidden rounded-full ring-1 ring-white/20" aria-hidden>
+          <div className="flex h-2.5 flex-1 overflow-hidden rounded-full ring-1 ring-brand-border" aria-hidden>
             <div className="bg-socio-negro" style={{ width: `${(reparto.negro / total) * 100}%` }} />
             <div className="bg-socio-verde" style={{ width: `${(reparto.verde / total) * 100}%` }} />
           </div>
@@ -150,7 +150,7 @@ function TarjetaModelo({
       <div className="flex items-center gap-3">
         <FotoModelo modelo={item.modelo} className="h-14 w-14 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-brand-muted uppercase">{item.modelo.marca}</p>
+          <p className="text-xs font-medium text-brand-muted">{item.modelo.marca}</p>
           <p className="truncate font-bold">{item.modelo.nombre}</p>
           <p className="cifra text-xs text-brand-muted">
             {s.negro + s.verde} pares · Negro {s.negro} · Verde {s.verde}
@@ -161,7 +161,7 @@ function TarjetaModelo({
           onClick={onQuitar}
           aria-label={`Quitar ${item.modelo.nombre} de la entrada`}
           title="Quitar de la entrada"
-          className="grid h-11 w-11 place-items-center rounded-full text-brand-muted transition hover:bg-red-500/10 hover:text-red-300"
+          className="grid h-11 w-11 place-items-center rounded-full text-brand-muted transition hover:bg-peligro-suave hover:text-peligro"
         >
           <Trash2 className="h-4 w-4" />
         </button>
@@ -329,7 +329,7 @@ export default function EntradasPage() {
 
   return (
     <AppShell title="Entradas" subtitle="Mercancía que llega al Local y de quién es">
-      <h2 className="mb-3 font-display text-xl tracking-wide uppercase">Nueva entrada</h2>
+      <h2 className="mb-3 titulo-seccion text-xl">Nueva entrada</h2>
       <NuevaEntrada
         onGuardada={(e) => {
           mostrar(`Entrada de ${e.total_pares} pares guardada`);
@@ -337,7 +337,7 @@ export default function EntradasPage() {
         }}
       />
 
-      <h2 className="mt-10 mb-3 font-display text-xl tracking-wide uppercase">Historial</h2>
+      <h2 className="mt-10 mb-3 titulo-seccion text-xl">Historial</h2>
       <AlertaError mensaje={historial.error} className="mb-4" />
       {historial.cargando && !historial.datos ? (
         <Cargando filas={2} />

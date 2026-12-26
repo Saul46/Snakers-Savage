@@ -275,3 +275,97 @@ def test_cierre_y_venta_al_mismo_tiempo_cuadran(client, admin_headers, crear_mod
 
 def test_cerrar_vendedor_403(client, vendedor_headers):
     assert client.post(f"{EVENTOS}/1/cerrar", headers=vendedor_headers).status_code == 403
+
+
+MODELOS_VENTA = f"{VENTAS}/modelos"
+
+
+def _nombres(r):
+    assert r.status_code == 200, r.text
+    return [m["nombre"] for m in r.json()]
+
+
+def test_buscador_de_vender_solo_muestra_modelos_del_lugar(client, admin_headers, crear_modelo, existencias,
+                                                           crear_tianguis, crear_evento, crear_vendedor):
+    llevado, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                                      local=(5, 3), llevar=(5, 3))  # todo lo del Local se fue al evento
+    solo_local = crear_modelo(marca="Adidas", nombre="Campus Gris")
+    existencias(solo_local["id"], {"5": (1, 0)})
+    sin_pares = crear_modelo(marca="Puma", nombre="Suede Negro")
+    apagado = crear_modelo(marca="Vans", nombre="Old Skool")
+    existencias(apagado["id"], {"5": (2, 0)})
+    client.post(f"/api/v1/modelos/{apagado['id']}/desactivar", headers=admin_headers)
+
+    h_tianguis = _vendedor_de(client, admin_headers, tid)
+    assert _nombres(client.get(MODELOS_VENTA, headers=h_tianguis)) == [llevado["nombre"]]
+    assert _nombres(client.get(f"{MODELOS_VENTA}?q=campus", headers=h_tianguis)) == []
+
+    crear_vendedor()  # vendedor_test, del Local
+    h_local = login(client, "vendedor_test", VENDEDOR_PASSWORD)
+    assert _nombres(client.get(MODELOS_VENTA, headers=h_local)) == ["Campus Gris"]
+    assert _nombres(client.get(f"{MODELOS_VENTA}?q=CAMPÚS", headers=h_local)) == ["Campus Gris"]
+
+    # El socio ve lo del lugar que elige
+    assert _nombres(client.get(MODELOS_VENTA, headers=admin_headers)) == ["Campus Gris"]
+    assert _nombres(client.get(f"{MODELOS_VENTA}?evento_id={ev['id']}", headers=admin_headers)) == [llevado["nombre"]]
+    assert sin_pares["nombre"] not in _nombres(client.get(MODELOS_VENTA, headers=admin_headers))
+
+    # El vendedor no recibe socios ni costos en esta lista
+    assert not _llaves(client.get(MODELOS_VENTA, headers=h_tianguis).json()) & PROHIBIDAS
+
+
+def test_buscador_de_vender_sin_evento_abierto_409(client, admin_headers, crear_tianguis):
+    tid = crear_tianguis("Tianguis Neza")
+    h = _vendedor_de(client, admin_headers, tid)
+    r = client.get(MODELOS_VENTA, headers=h)
+    assert r.status_code == 409 and r.json()["detail"] == "No hay un tianguis abierto en Tianguis Neza"
+
+
+EXISTENCIAS = "/api/v1/ventas/existencias"
+
+
+def test_vendedor_ve_las_existencias_de_su_lugar_sin_socios(client, admin_headers, crear_modelo, existencias,
+                                                           crear_tianguis, crear_evento, crear_vendedor):
+    m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
+                                local=(5, 3), llevar=(2, 1))
+    otro = crear_modelo(marca="Adidas", nombre="Samba", precio_local="900.00")
+    existencias(otro["id"], {"5": (1, 1)})  # solo en el Local
+
+    h = _vendedor_de(client, admin_headers, tid)
+    r = client.get(EXISTENCIAS, headers=h)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["lugar"]["evento"]["id"] == ev["id"]
+    assert [x["modelo"]["id"] for x in d["modelos"]] == [m["id"]]
+    fila = d["modelos"][0]
+    assert fila["precio"] == "500.00" and fila["total"] == 3 and fila["tallas"]["4"] == 3 and fila["tallas"]["5"] == 0
+    assert len(fila["tallas"]) == 15
+    assert not _llaves(d) & (PROHIBIDAS | {"NEGRO", "VERDE"})
+
+    crear_vendedor()
+    local = client.get(EXISTENCIAS, headers=login(client, "vendedor_test", VENDEDOR_PASSWORD)).json()
+    totales = {x["modelo"]["id"]: (x["total"], x["precio"]) for x in local["modelos"]}
+    assert totales == {m["id"]: (5, "1299.00"), otro["id"]: (2, "900.00")}
+
+
+def test_existencias_filtra_por_modelo_y_talla(client, admin_headers, crear_modelo, existencias):
+    a = crear_modelo(marca="Nike", nombre="Dunk Panda")
+    b = crear_modelo(marca="Adidas", nombre="Samba")
+    existencias(a["id"], {"4": (1, 0)})
+    existencias(b["id"], {"5": (0, 2)})
+
+    def ids(params):
+        r = client.get(f"{EXISTENCIAS}{params}", headers=admin_headers)
+        assert r.status_code == 200, r.text
+        return [x["modelo"]["id"] for x in r.json()["modelos"]]
+
+    assert ids("") == [b["id"], a["id"]]  # por marca
+    assert ids("?q=panda") == [a["id"]]
+    assert ids("?talla=5") == [b["id"]]
+    assert ids("?talla=7") == []
+    assert client.get(f"{EXISTENCIAS}?talla=9.5", headers=admin_headers).status_code == 422
+
+
+def test_existencias_de_tianguis_sin_evento_abierto_409(client, admin_headers, crear_tianguis):
+    h = _vendedor_de(client, admin_headers, crear_tianguis("Tianguis Chalco"))
+    assert client.get(EXISTENCIAS, headers=h).status_code == 409

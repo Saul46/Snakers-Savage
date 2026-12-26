@@ -48,6 +48,7 @@ class MotivoAsignacion(str, enum.Enum):
     ALTERNA = "ALTERNA"
     INICIO_MAS = "INICIO_MAS"
     VOLADO = "VOLADO"
+    CAMBIO = "CAMBIO"  # renglón que solo cobra la diferencia de un cambio: no es un par y no mueve inventario
 
 
 class EstadoEvento(str, enum.Enum):
@@ -274,6 +275,43 @@ class VentaRenglon(Base):
     venta: Mapped[Venta] = relationship(back_populates="renglones")
     modelo: Mapped[Modelo] = relationship()
     socio: Mapped[Socio] = relationship()
+    cambios: Mapped[list["Cambio"]] = relationship(
+        back_populates="renglon", foreign_keys="Cambio.renglon_id", lazy="selectin", order_by="Cambio.id"
+    )
+
+    @property
+    def diferencia_cambio(self) -> bool:
+        return self.motivo == MotivoAsignacion.CAMBIO
+
+    @property
+    def cambiado(self) -> bool:
+        return bool(self.cambios)
+
+
+class Cambio(Base):
+    """Un cliente regresó el par de un renglón y se llevó otro. El renglón pasa a ser el par nuevo (y su dinero,
+    al dueño del par nuevo); aquí queda qué salió y qué entró. Si el par nuevo cuesta más, la diferencia se cobra
+    en una venta aparte (`venta_diferencia_id`)."""
+
+    __tablename__ = "cambios"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    ubicacion_id: Mapped[int] = mapped_column(ForeignKey("ubicaciones.id"))  # donde se hizo el cambio
+    venta_id: Mapped[int] = mapped_column(ForeignKey("ventas.id"), index=True)
+    renglon_id: Mapped[int] = mapped_column(ForeignKey("venta_renglones.id"), index=True)
+    sale_modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"))
+    sale_talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    sale_socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    entra_modelo_id: Mapped[int] = mapped_column(ForeignKey("modelos.id"))
+    entra_talla: Mapped[Decimal] = mapped_column(Numeric(3, 1))
+    entra_socio_id: Mapped[int] = mapped_column(ForeignKey("socios.id"))
+    diferencia: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    venta_diferencia_id: Mapped[int | None] = mapped_column(ForeignKey("ventas.id"), nullable=True, index=True)
+    motivo: Mapped[str] = mapped_column(String(200))
+
+    renglon: Mapped[VentaRenglon] = relationship(back_populates="cambios", foreign_keys=[renglon_id])
 
 
 class Corte(Base):

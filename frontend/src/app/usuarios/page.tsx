@@ -58,7 +58,7 @@ function FormNuevoUsuario({
             aria-checked={form.rol === rol}
             onClick={() => setForm({ ...form, rol })}
             className={`rounded-lg py-2 text-sm font-bold transition ${
-              form.rol === rol ? "bg-brand-primary text-black" : "text-brand-muted hover:text-brand-text"
+              form.rol === rol ? "bg-brand-primary text-brand-on-primary" : "text-brand-muted hover:text-brand-text"
             }`}
           >
             {NOMBRE_ROL[rol]}

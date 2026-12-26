@@ -1,5 +1,17 @@
 import type { LucideIcon } from "lucide-react";
-import { Boxes, Calculator, Footprints, Home, PackagePlus, Receipt, Settings, ShoppingBag, Tent, Users } from "lucide-react";
+import {
+  Boxes,
+  Calculator,
+  Footprints,
+  Home,
+  PackagePlus,
+  PackageSearch,
+  Receipt,
+  Settings,
+  ShoppingBag,
+  Tent,
+  Users,
+} from "lucide-react";
 
 export interface RutaNav {
   href: string;
@@ -7,6 +19,7 @@ export interface RutaNav {
   labelCorto: string; // barra inferior móvil
   icon: LucideIcon;
   soloSocio?: boolean;
+  soloVendedor?: boolean; // el socio tiene Inventario, con más detalle
   masMenu?: boolean; // en el celular del socio va dentro del botón "Más" y no en la barra
 }
 
@@ -14,6 +27,7 @@ export interface RutaNav {
 export const RUTAS: RutaNav[] = [
   { href: "/", label: "Resumen", labelCorto: "Inicio", icon: Home, soloSocio: true },
   { href: "/vender", label: "Vender", labelCorto: "Vender", icon: ShoppingBag },
+  { href: "/existencias", label: "Existencias", labelCorto: "Existencias", icon: PackageSearch, soloVendedor: true },
   { href: "/ventas", label: "Ventas", labelCorto: "Ventas", icon: Receipt, soloSocio: true },
   { href: "/inventario", label: "Inventario", labelCorto: "Inventario", icon: Boxes, soloSocio: true },
   { href: "/tianguis", label: "Tianguis", labelCorto: "Tianguis", icon: Tent, soloSocio: true },
@@ -25,7 +39,8 @@ export const RUTAS: RutaNav[] = [
 ];
 
 export const RUTAS_SOLO_SOCIO = RUTAS.filter((r) => r.soloSocio).map((r) => r.href);
-export const rutasVisibles = (esSocio: boolean) => RUTAS.filter((r) => esSocio || !r.soloSocio);
+export const rutasVisibles = (esSocio: boolean) =>
+  RUTAS.filter((r) => (esSocio ? !r.soloVendedor : !r.soloSocio));
 /** La ruta activa para una dirección: la exacta o la que la contiene (/tianguis/3 → /tianguis). */
 export const esRutaActiva = (href: string, pathname: string) =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);

@@ -39,4 +39,5 @@ export const NOMBRE_MOTIVO: Record<MotivoAsignacion, string> = {
   ALTERNA: "Alterna",
   INICIO_MAS: "Inicio por más",
   VOLADO: "Volado",
+  CAMBIO: "Diferencia de un cambio",
 };

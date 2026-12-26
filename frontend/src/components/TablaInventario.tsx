@@ -14,8 +14,8 @@ export interface CeldaElegida {
 }
 
 const ESTILO_NUMERO: Record<ClaveSocio, string> = {
-  NEGRO: "bg-socio-negro text-white ring-1 ring-white/30",
-  VERDE: "bg-socio-verde text-black",
+  NEGRO: "bg-socio-negro text-white",
+  VERDE: "bg-socio-verde text-white",
 };
 
 function Numero({
@@ -29,8 +29,9 @@ function Numero({
   talla?: string;
   onAjustar?: () => void;
 }) {
-  const clase = `cifra grid h-7 w-9 place-items-center rounded-md text-sm font-bold ${ESTILO_NUMERO[socio]} ${
-    cantidad === 0 ? "opacity-30" : ""
+  const clase = `cifra grid h-7 w-9 place-items-center rounded-md text-sm font-bold ${
+    // En cero solo se ve el número, apagado: los bloques de color quedan para lo que sí hay
+    cantidad === 0 ? "bg-brand-raised font-medium text-brand-muted/60" : ESTILO_NUMERO[socio]
   }`;
   if (!onAjustar) return <span className={clase}>{cantidad}</span>;
   return (
@@ -80,7 +81,7 @@ export function TablaInventario({
                 <div className="flex w-36 items-center gap-2 sm:w-52">
                   <FotoModelo modelo={f.modelo} className="h-10 w-10 shrink-0 rounded-lg" />
                   <div className="min-w-0">
-                    <p className="text-[10px] font-semibold text-brand-muted uppercase">{f.modelo.marca}</p>
+                    <p className="text-xs font-medium text-brand-muted">{f.modelo.marca}</p>
                     <p className="line-clamp-2 text-xs leading-tight font-bold">{f.modelo.nombre}</p>
                   </div>
                 </div>

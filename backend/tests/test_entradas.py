@@ -55,10 +55,13 @@ def test_reparto_no_cuadra_422_y_no_guarda(client, admin_headers, crear_modelo, 
 
 def test_talla_invalida_422(client, admin_headers, crear_modelo):
     m = crear_modelo()
-    for talla in ("8.5", "2.25", "2", "abc"):
+    for talla in ("9.5", "2.25", "1.5", "10", "abc"):
         r = client.post(URL, headers=admin_headers, json={"renglones": [_renglon(m["id"], talla=talla)]})
         assert r.status_code == 422, talla
         assert "talla" in r.json()["detail"]
+    for talla in ("2", "8.5", "9"):  # los extremos del rango (2 a 9) sí son válidos
+        r = client.post(URL, headers=admin_headers, json={"renglones": [_renglon(m["id"], talla=talla)]})
+        assert r.status_code == 200, (talla, r.text)
 
 
 def test_renglon_repetido_422(client, admin_headers, crear_modelo, db):

@@ -114,7 +114,7 @@ export interface Bitacora {
 // --- Ventas ---------------------------------------------------------------------------------------------------------
 export type MetodoPago = "EFECTIVO" | "TARJETA" | "TRANSFERENCIA";
 export type ModalidadTarjeta = "regular" | "msi3" | "msi6" | "msi9";
-export type MotivoAsignacion = "UNICO" | "ALTERNA" | "INICIO_MAS" | "VOLADO";
+export type MotivoAsignacion = "UNICO" | "ALTERNA" | "INICIO_MAS" | "VOLADO" | "CAMBIO";
 export type EstadoVenta = "ACTIVA" | "CANCELADA";
 
 /** Pares disponibles por talla ("4", "4.5"…) en el lugar del usuario, ya sumados los dos socios. */
@@ -135,7 +135,42 @@ export interface VentaVendedor {
   metodo_pago: MetodoPago;
   modalidad_tarjeta: ModalidadTarjeta | null;
   total: string;
-  renglones: { modelo: Modelo; talla: string; precio: string }[];
+  renglones: RenglonVendedor[];
+}
+
+/** Un par de un ticket tal como lo ve el vendedor (sin socio ni comisión). */
+export interface RenglonVendedor {
+  id: number;
+  modelo: Modelo;
+  talla: string;
+  precio_lista: string;
+  precio: string;
+  cambiado: boolean;
+  diferencia_cambio: boolean;
+}
+
+/** Lo que tienen en común la venta del socio y la del vendedor: basta para buscar el par que se cambia. */
+export interface VentaCambiable {
+  id: number;
+  fecha: string;
+  total: string;
+  ubicacion?: { id: number; nombre: string };
+  renglones: RenglonVendedor[];
+}
+
+export interface CambioIn {
+  modelo_id: number;
+  talla: string;
+  motivo: string;
+  evento_id?: number;
+  metodo_pago?: MetodoPago;
+  modalidad_tarjeta?: ModalidadTarjeta;
+}
+
+export interface CambioOut {
+  id: number;
+  diferencia: string;
+  venta_diferencia_id: number | null;
 }
 
 export interface RenglonVenta {
@@ -148,6 +183,8 @@ export interface RenglonVenta {
   precio: string;
   comision: string;
   neto: string;
+  cambiado: boolean;
+  diferencia_cambio: boolean;
 }
 
 /** Lo que recibe un socio. */
@@ -284,6 +321,8 @@ export interface ResumenEventoSocio {
   vendidos: number;
   regresados: number;
   en_evento: number;
+  entraron_por_cambio: number;
+  salieron_por_cambio: number;
   bruto: string;
   comision: string;
   neto: string;
@@ -313,4 +352,17 @@ export interface ReporteTianguis {
 export interface LugarVenta {
   ubicacion: LugarCorto;
   evento: { id: number; nombre: string; precio: string } | null;
+}
+
+/** Pares de un modelo donde se vende, sumando a los dos socios (también lo ve el vendedor). */
+export interface ExistenciaModelo {
+  modelo: Modelo;
+  precio: string;
+  tallas: Record<string, number>;
+  total: number;
+}
+
+export interface ExistenciasLugar {
+  lugar: LugarVenta;
+  modelos: ExistenciaModelo[];
 }

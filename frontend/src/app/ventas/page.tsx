@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { FormCambio, type ParCambiable } from "@/components/CambioPar";
 import { TicketVenta } from "@/components/TicketVenta";
 import { AlertaError, Campo, Cargando, InsigniaSocio, Modal, Toast, Vacio } from "@/components/ui";
 import { ApiError, api, mensajeError } from "@/lib/api";
@@ -55,6 +56,7 @@ export default function VentasPage() {
   const [nuevas, setNuevas] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [cancelando, setCancelando] = useState<Venta | null>(null);
+  const [cambiando, setCambiando] = useState<ParCambiable | null>(null);
   const [motivo, setMotivo] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [errorCancelar, setErrorCancelar] = useState<string | null>(null);
@@ -117,6 +119,17 @@ export default function VentasPage() {
     setUbicacionId(valor);
     setVentas(null);
     setNuevas(new Set());
+  }
+
+  async function cambioHecho(par: ParCambiable, diferencia: string) {
+    setCambiando(null);
+    mostrar(Number(diferencia) > 0 ? `Cambio hecho · cobra ${formatMXN(diferencia)} de diferencia` : "Cambio hecho");
+    try {
+      const v = await api.get<Venta>(`/ventas/${par.ventaId}`);
+      setVentas((prev) => (prev ?? []).map((x) => (x.id === v.id ? v : x)));
+    } catch {
+      // El feed la trae al volver a la pestaña
+    }
   }
 
   function abrirCancelar(v: Venta) {
@@ -197,9 +210,23 @@ export default function VentasPage() {
         ) : ventas.length === 0 ? (
           <Vacio titulo="Todavía no hay ventas" texto="Aquí aparece cada venta segundos después de registrarse." />
         ) : (
-          ventas.map((v) => <TicketVenta key={v.id} venta={v} nueva={nuevas.has(v.id)} onCancelar={abrirCancelar} />)
+          ventas.map((v) => (
+            <TicketVenta
+              key={v.id}
+              venta={v}
+              nueva={nuevas.has(v.id)}
+              onCancelar={abrirCancelar}
+              onCambiar={setCambiando}
+            />
+          ))
         )}
       </div>
+
+      <Modal abierto={cambiando !== null} onCerrar={() => setCambiando(null)} titulo="Cambiar un par en el Local" ancho="max-w-lg">
+        {cambiando && (
+          <FormCambio par={cambiando} eventoId={null} onHecho={(r) => cambioHecho(cambiando, r.diferencia)} />
+        )}
+      </Modal>
 
       <Modal abierto={cancelando !== null} onCerrar={() => setCancelando(null)} titulo="Cancelar venta">
         {cancelando && (
@@ -226,7 +253,7 @@ export default function VentasPage() {
               </button>
               <button
                 type="button"
-                className="btn flex-1 bg-red-600 text-white hover:bg-red-700"
+                className="btn btn-peligro-fuerte flex-1"
                 disabled={motivo.trim().length < 3 || enviando}
                 onClick={confirmarCancelacion}
               >

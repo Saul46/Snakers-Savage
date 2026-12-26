@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { MapPin, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, MapPin, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BuscadorModelo } from "@/components/BuscadorModelo";
+import { FormCambio, VentasParaCambio, type ParCambiable } from "@/components/CambioPar";
 import { FotoModelo } from "@/components/FotoModelo";
-import { AlertaError, Campo, Cargando, Segmentado, Toast, Vacio } from "@/components/ui";
+import { AlertaError, Campo, Cargando, Modal, Segmentado, Toast, Vacio } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, api, conQuery, mensajeError } from "@/lib/api";
 import { centavos, estimarComision } from "@/lib/cobro";
@@ -51,6 +52,8 @@ const precioValido = (s: string) => DINERO.test(s.trim()) && Number(s) > 0;
 export default function VenderPage() {
   const { user, esSocio } = useAuth();
   const { toast, mostrar, cerrar } = useToast();
+  // Cambio de un par: "lista" = eligiendo la venta; un par = eligiendo qué se lleva el cliente
+  const [cambio, setCambio] = useState<"lista" | ParCambiable | null>(null);
   const [modelo, setModelo] = useState<Modelo | null>(null);
   const [ticket, setTicket] = useState<Par[]>([]);
   const [metodo, setMetodo] = useState<MetodoPago>("EFECTIVO");
@@ -146,9 +149,34 @@ export default function VenderPage() {
     );
   }
 
+  const botonCambio = (
+    <button type="button" className="btn btn-neutro btn-chico" onClick={() => setCambio("lista")}>
+      <ArrowLeftRight className="h-4 w-4" /> Cambio
+    </button>
+  );
+
   return (
-    <AppShell title="Vender" subtitle={subtitulo}>
+    <AppShell title="Vender" subtitle={subtitulo} acciones={botonCambio}>
       <Toast toast={toast} onCerrar={cerrar} />
+      <Modal
+        abierto={cambio !== null}
+        onCerrar={() => setCambio(null)}
+        titulo={cambio === "lista" ? "¿Qué par regresa el cliente?" : `Cambio en ${lugar}`}
+        ancho="max-w-lg"
+      >
+        {cambio === "lista" && <VentasParaCambio onElegir={setCambio} />}
+        {cambio !== null && cambio !== "lista" && (
+          <FormCambio
+            par={cambio}
+            eventoId={eventoId}
+            onHecho={(r) => {
+              setCambio(null);
+              disponibles.recargar();
+              mostrar(Number(r.diferencia) > 0 ? `Cambio hecho · cobra ${formatMXN(r.diferencia)} de diferencia` : "Cambio hecho");
+            }}
+          />
+        )}
+      </Modal>
       <div className="mx-auto max-w-2xl space-y-4 pb-4">
         {esSocio && (abiertos.datos ?? []).length > 0 && (
           <Campo etiqueta="Lugar de venta">
@@ -164,7 +192,14 @@ export default function VenderPage() {
         )}
         <AlertaError mensaje={lugarVenta.error} />
         <section className="tarjeta space-y-4 p-4">
-          <BuscadorModelo onElegir={setModelo} placeholder="Buscar modelo para vender" />
+          <BuscadorModelo
+            onElegir={setModelo}
+            placeholder="Buscar modelo para vender"
+            ruta="/ventas/modelos"
+            parametros={{ evento_id: eventoId }}
+            precio={precioBase}
+            sinResultados={`No hay pares en ${lugar} que coincidan con`}
+          />
           {modelo && (
             <div>
               <div className="flex items-center gap-3">
@@ -183,20 +218,35 @@ export default function VenderPage() {
               {disponibles.cargando && !disponibles.datos ? (
                 <Cargando filas={1} />
               ) : (
-                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                <div className="grid grid-cols-5 gap-1.5">
                   {TALLAS.map((t) => {
-                    const quedan = (disponibles.datos?.[t] ?? 0) - enTicket(t);
+                    const llevas = enTicket(t);
+                    const quedan = Math.max((disponibles.datos?.[t] ?? 0) - llevas, 0);
                     return (
+                      // Cada talla es como la etiqueta de una caja: el número grande y debajo cuántos pares quedan
                       <button
                         key={t}
                         type="button"
                         disabled={quedan <= 0}
                         onClick={() => agregar(t)}
-                        aria-label={`${etiquetaTalla(t)}: ${Math.max(quedan, 0)} disponibles`}
-                        className="min-h-14 rounded-xl border border-brand-border bg-brand-bg px-2 py-2 text-center transition enabled:hover:border-brand-primary disabled:opacity-35"
+                        aria-label={`${etiquetaTalla(t)}: ${quedan} disponibles${llevas ? `, ${llevas} en el ticket` : ""}`}
+                        className={`relative flex min-h-[4.25rem] flex-col items-start justify-between rounded-lg border px-1.5 pt-1.5 pb-2 text-left transition ${
+                          llevas
+                            ? "border-brand-primary bg-brand-primary-suave"
+                            : "border-brand-border bg-brand-surface enabled:hover:border-brand-primary"
+                        } disabled:border-dashed disabled:bg-brand-raised`}
                       >
-                        <span className="cifra block text-lg font-bold">{t}</span>
-                        <span className="cifra block text-xs text-brand-muted">{Math.max(quedan, 0)}</span>
+                        <span className={`cifra font-display text-2xl leading-none font-bold ${quedan ? "" : "text-brand-muted/60"}`}>
+                          {t}
+                        </span>
+                        <span className={`cifra text-[11px] whitespace-nowrap ${quedan ? "text-brand-muted" : "text-brand-muted/70"}`}>
+                          {quedan ? `${quedan} ${quedan === 1 ? "par" : "pares"}` : "Agotada"}
+                        </span>
+                        {llevas > 0 && (
+                          <span className="cifra absolute top-1 right-1 grid h-5 min-w-5 place-items-center rounded-full bg-brand-primary px-1.5 text-[11px] font-bold text-brand-on-primary">
+                            {llevas}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -208,7 +258,7 @@ export default function VenderPage() {
         </section>
 
         <section className="tarjeta p-4">
-          <h2 className="font-display text-lg uppercase">Ticket</h2>
+          <h2 className="titulo-seccion">Ticket</h2>
           {ticket.length === 0 ? (
             <p className="mt-2 text-sm text-brand-muted">Busca un modelo y toca una talla para agregarlo.</p>
           ) : (
@@ -229,7 +279,7 @@ export default function VenderPage() {
                     aria-label={`Precio de ${p.modelo.nombre}, ${etiquetaTalla(p.talla)}`}
                     aria-invalid={!precioValido(p.precio)}
                     disabled={conPromo}
-                    className={`campo cifra w-28 text-right ${precioValido(p.precio) ? "" : "border-red-500"}`}
+                    className={`campo cifra w-28 text-right ${precioValido(p.precio) ? "" : "border-peligro"}`}
                   />
                   <button
                     type="button"
@@ -257,7 +307,12 @@ export default function VenderPage() {
             </div>
           )}
           <label className="flex items-center gap-3 text-sm font-bold">
-            <input type="checkbox" checked={conPromo} onChange={(e) => setConPromo(e.target.checked)} className="h-5 w-5" />
+            <input
+              type="checkbox"
+              checked={conPromo}
+              onChange={(e) => setConPromo(e.target.checked)}
+              className="h-5 w-5 accent-brand-primary"
+            />
             Precio de promoción
           </label>
           {conPromo && (
@@ -276,7 +331,7 @@ export default function VenderPage() {
 
         <AlertaError mensaje={error} />
 
-        <div className="sticky bottom-24 z-30 flex items-center gap-3 rounded-2xl border border-brand-border bg-brand-surface/95 p-3 shadow-2xl backdrop-blur md:bottom-4">
+        <div className="sticky bottom-24 z-30 flex items-center gap-3 rounded-xl border border-brand-border bg-brand-surface/95 p-3 shadow-[0_8px_30px_rgba(21,25,26,0.12)] backdrop-blur md:bottom-4">
           <p className="min-w-0 flex-1 text-sm leading-tight">
             <span className="cifra block text-base font-bold">
               {ticket.length} {ticket.length === 1 ? "par" : "pares"} · Total {formatMXN(totalCentavos / 100)}
@@ -290,7 +345,7 @@ export default function VenderPage() {
               </span>
             )}
           </p>
-          <button type="button" className="btn btn-primario" disabled={!puedeCobrar} onClick={cobrar}>
+          <button type="button" className="btn btn-primario px-6" disabled={!puedeCobrar} onClick={cobrar}>
             {enviando ? "Cobrando…" : "Cobrar"}
           </button>
         </div>

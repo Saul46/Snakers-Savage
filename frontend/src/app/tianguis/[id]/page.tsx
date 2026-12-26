@@ -60,6 +60,11 @@ function TarjetaSocio({ clave, s, abierto }: { clave: ClaveSocio; s: ResumenEven
           </div>
         ))}
       </dl>
+      {(s.entraron_por_cambio > 0 || s.salieron_por_cambio > 0) && (
+        <p className="cifra mt-2 text-xs text-brand-muted">
+          Cambios en el evento: entraron {s.entraron_por_cambio}, salieron {s.salieron_por_cambio}
+        </p>
+      )}
       <dl className="cifra mt-3 grid grid-cols-3 gap-2 border-t border-brand-border pt-3 text-sm">
         <div>
           <dt className="text-xs text-brand-muted">Bruto</dt>
@@ -212,7 +217,7 @@ function Armar({ evento, onListo }: { evento: Evento; onListo: (pares: number) =
                 <div className="flex items-center gap-3">
                   <FotoModelo modelo={m} className="h-12 w-12 shrink-0 rounded-xl" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-semibold text-brand-muted uppercase">{m.marca}</p>
+                    <p className="text-xs font-medium text-brand-muted">{m.marca}</p>
                     <p className="truncate font-bold">{m.nombre}</p>
                   </div>
                   <button
@@ -363,11 +368,15 @@ export default function EventoPage() {
             {evento.nota && <p className="w-full text-sm text-brand-muted">{evento.nota}</p>}
           </div>
 
-          <div className="mb-6 grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             {SOCIOS.map((c) => (
               <TarjetaSocio key={c} clave={c} s={r.por_socio[c]} abierto={abierto} />
             ))}
           </div>
+          <p className="mt-2 mb-6 text-xs text-brand-muted">
+            Los pares cuentan lo que salió del evento. Si un cliente cambió su par, el dinero es de quien vendió el
+            par que se llevó.
+          </p>
 
           {abierto && (
             <div className="mb-4">

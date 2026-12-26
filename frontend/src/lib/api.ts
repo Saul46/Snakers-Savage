@@ -12,7 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-type ValorQuery = string | number | boolean | null | undefined;
+export type ValorQuery = string | number | boolean | null | undefined;
 
 /** Construye "/ruta?a=1&b=2" omitiendo valores vacíos. */
 export function conQuery(ruta: string, query?: Record<string, ValorQuery>): string {

@@ -1,6 +1,4 @@
-"""Catálogo de modelos (cualquiera lo consulta; solo los socios lo editan) y fotos públicas."""
-import unicodedata
-
+"""Catálogo de modelos (solo los socios lo ven y lo editan; el vendedor usa GET /ventas/modelos) y fotos públicas."""
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import func
@@ -10,15 +8,12 @@ from sqlalchemy.orm import Session
 from .. import schemas
 from ..database import get_db
 from ..models import Modelo, Usuario
-from ..security import get_current_user, require_admin
+from ..security import require_admin
 from ..services.fotos import PESO_MAXIMO, FotoInvalida, borrar_foto, guardar_foto, ruta_foto
+from ..texto import sin_acentos
 
 router = APIRouter(prefix="/api/v1/modelos", tags=["Modelos"])
 router_fotos = APIRouter(prefix="/api/v1/fotos", tags=["Modelos"])
-
-
-def _sin_acentos(texto: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
 
 
 def _obtener(db: Session, modelo_id: int) -> Modelo:
@@ -55,7 +50,7 @@ def listar(
     activos: bool = True,
     q: str | None = None,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(get_current_user),
+    _: Usuario = Depends(require_admin),
 ):
     consulta = db.query(Modelo)
     if activos:
@@ -63,13 +58,13 @@ def listar(
     modelos = consulta.order_by(Modelo.marca, Modelo.nombre).all()
     if q and q.strip():
         # Filtro en memoria (sin acentos ni mayúsculas): suficiente para el tamaño del catálogo (~100 modelos)
-        buscado = _sin_acentos(q.strip())
-        modelos = [m for m in modelos if buscado in _sin_acentos(f"{m.marca} {m.nombre}")]
+        buscado = sin_acentos(q.strip())
+        modelos = [m for m in modelos if buscado in sin_acentos(f"{m.marca} {m.nombre}")]
     return modelos
 
 
 @router.get("/{modelo_id}", response_model=schemas.ModeloOut)
-def obtener(modelo_id: int, db: Session = Depends(get_db), _: Usuario = Depends(get_current_user)):
+def obtener(modelo_id: int, db: Session = Depends(get_db), _: Usuario = Depends(require_admin)):
     return _obtener(db, modelo_id)
 
 

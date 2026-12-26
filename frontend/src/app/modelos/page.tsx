@@ -100,10 +100,10 @@ function FormModelo({
           value={form.nombre}
           onChange={cambiar("nombre")}
           className="campo"
-          placeholder="Cushlon Blanco/Cremita"
+          placeholder="Air Force 1 Blanco"
         />
       </Campo>
-      <Campo etiqueta="Precio en el Local" ayuda="El precio de tianguis es uno solo para todos y se configura aparte.">
+      <Campo etiqueta="Precio en el Local" ayuda="El precio de tianguis se pone en cada evento.">
         <input
           required
           type="number"
@@ -219,7 +219,7 @@ export default function ModelosPage() {
               >
                 <FotoModelo modelo={m} className="aspect-square w-full" />
                 <div className="p-3">
-                  <p className="text-xs font-semibold tracking-wide text-brand-muted uppercase">{m.marca}</p>
+                  <p className="text-xs font-medium text-brand-muted">{m.marca}</p>
                   <p className="mt-0.5 line-clamp-2 leading-snug font-bold break-words">{m.nombre}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <span className="cifra font-bold text-brand-primary">{formatMXN(m.precio_local)}</span>
