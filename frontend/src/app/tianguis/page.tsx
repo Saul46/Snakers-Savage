@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Pencil, Plus } from "lucide-react";
+import { ChevronRight, Footprints, MapPin, Pencil, Plus, Tent } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { FotoModelo } from "@/components/FotoModelo";
 import {
@@ -13,6 +13,7 @@ import {
   Insignia,
   Modal,
   Segmentado,
+  TituloSeccion,
   Toast,
   useConfirmar,
   Vacio,
@@ -134,9 +135,17 @@ function TarjetaEvento({ evento }: { evento: Evento }) {
         href={`/tianguis/${evento.id}`}
         className="tarjeta flex items-center gap-3 p-4 transition hover:border-brand-primary/50"
       >
+        <span
+          aria-hidden
+          className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${
+            abierto ? "bg-brand-accent text-brand-dark" : "bg-brand-bg text-brand-muted"
+          }`}
+        >
+          <Tent className="h-6 w-6" />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate font-bold">{evento.tianguis.nombre}</p>
+            <p className="truncate font-display text-lg font-extrabold text-brand-dark">{evento.tianguis.nombre}</p>
             <Insignia tono={abierto ? "exito" : "apagado"}>{abierto ? "Abierto" : "Cerrado"}</Insignia>
           </div>
           <p className="mt-1 text-sm text-brand-muted">{fechaCorta(evento.fecha)}</p>
@@ -185,7 +194,7 @@ function SeccionEventos({ tianguis }: { tianguis: Ubicacion[] }) {
           texto={
             activos.length === 0
               ? "Primero da de alta un tianguis en Lugares."
-              : "Crea el evento de esta semana y pásale pares desde el Local."
+              : "Crea el evento de esta semana y agrégale los pares que llevas."
           }
         />
       ) : (
@@ -306,6 +315,12 @@ function SeccionLugares({
         <ul className="grid gap-2">
           {tianguis.map((t) => (
             <li key={t.id} className="tarjeta flex items-center gap-3 p-3.5">
+              <span
+                aria-hidden
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-primary-suave text-brand-primary"
+              >
+                <MapPin className="h-5 w-5" />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className={`truncate font-bold ${t.activa ? "" : "text-brand-muted"}`}>{t.nombre}</p>
                 {!t.activa && <Insignia tono="apagado">Desactivado</Insignia>}
@@ -409,7 +424,9 @@ function SeccionReporte() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="tarjeta p-4" aria-label="Por tianguis">
-            <h2 className="mb-3 titulo-seccion">Por tianguis</h2>
+            <TituloSeccion icono={Tent} className="mb-4">
+              Por tianguis
+            </TituloSeccion>
             <Barras
               filas={d.tianguis.map((t) => ({
                 clave: String(t.id),
@@ -428,7 +445,9 @@ function SeccionReporte() {
             />
           </section>
           <section className="tarjeta p-4" aria-label="Modelos que más se venden">
-            <h2 className="mb-3 titulo-seccion">Modelos que más se venden</h2>
+            <TituloSeccion icono={Footprints} className="mb-4">
+              Modelos que más se venden
+            </TituloSeccion>
             <Barras
               filas={d.modelos.map((m) => ({
                 clave: String(m.modelo.id),

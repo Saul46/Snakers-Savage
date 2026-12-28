@@ -1,4 +1,4 @@
-"""Tianguis: lugares fijos, eventos (cada uno con su propia ubicación), traspasos y cierre."""
+"""Tianguis: lugares fijos, eventos (cada uno con su propia ubicación), pares que se llevan y cierre."""
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -17,17 +17,12 @@ from ..models import (
     Ubicacion,
     Usuario,
 )
-from ..tallas import texto_talla
-from .asignacion import SinExistencia
 from .inventario import (  # noqa: F401  (ids_de_ubicacion se usa desde aquí en pruebas y routers)
-    ExistenciaNegativa,
     ids_de_ubicacion,
     socios_por_clave,
     sumar_existencia,
     ubicacion_local,
 )
-
-NOMBRE_SOCIO = {"NEGRO": "Negro", "VERDE": "Verde"}
 
 
 def _nombre_igual(db: Session, nombre: str, excepto: int | None = None) -> Ubicacion | None:
@@ -155,7 +150,7 @@ def editar_evento(db: Session, evento_id: int, payload: schemas.EventoCambioIn) 
 
 
 def traspasar(db: Session, usuario: Usuario, evento_id: int, payload: schemas.TraspasoIn) -> Traspaso:
-    """Pasa pares del Local al evento, por socio. Todo o nada."""
+    """Agrega al evento mercancía nueva, por socio. No sale del Local: ahí solo entra lo que sobre al cerrar."""
     try:
         evento = obtener_evento(db, evento_id, bloquear=True)  # primero el evento, luego las existencias
         exigir_abierto(evento)
@@ -169,7 +164,6 @@ def traspasar(db: Session, usuario: Usuario, evento_id: int, payload: schemas.Tr
             detalle = f"El modelo {inactivo.marca} {inactivo.nombre} está desactivado"
             raise HTTPException(status_code=422, detail=detalle)
 
-        local = ubicacion_local(db)
         socios = socios_por_clave(db)
         traspaso = Traspaso(evento_id=evento.id, usuario_id=usuario.id,
                             total_pares=sum(r.negro + r.verde for r in payload.renglones))
@@ -182,14 +176,6 @@ def traspasar(db: Session, usuario: Usuario, evento_id: int, payload: schemas.Tr
         ]
         # Orden global de bloqueo (modelo, talla, socio)
         for r, socio, cantidad in sorted(movimientos, key=lambda x: (x[0].modelo_id, x[0].talla, x[1].id)):
-            try:
-                sumar_existencia(db, r.modelo_id, r.talla, socio.id, local.id, -cantidad)
-            except ExistenciaNegativa:
-                m = modelos[r.modelo_id]
-                raise SinExistencia(
-                    f"No hay suficientes pares de {m.marca} {m.nombre} talla {texto_talla(r.talla)} "
-                    f"de {NOMBRE_SOCIO[socio.clave]} en el Local"
-                ) from None
             sumar_existencia(db, r.modelo_id, r.talla, socio.id, evento.ubicacion_id, cantidad)
             traspaso.detalle.append(
                 TraspasoDetalle(modelo_id=r.modelo_id, talla=r.talla, socio_id=socio.id, cantidad=cantidad)
@@ -203,7 +189,7 @@ def traspasar(db: Session, usuario: Usuario, evento_id: int, payload: schemas.Tr
 
 
 def cerrar_evento(db: Session, usuario: Usuario, evento_id: int) -> tuple[EventoTianguis, dict[str, int]]:
-    """Regresa al Local cada par que quedó en el evento, con su mismo socio, y deja el evento de solo lectura."""
+    """Ingresa al Local cada par que quedó en el evento, con su mismo socio, y deja el evento de solo lectura."""
     try:
         evento = obtener_evento(db, evento_id, bloquear=True)  # una venta en curso termina antes de seguir
         exigir_abierto(evento)

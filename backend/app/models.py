@@ -367,7 +367,7 @@ class EventoTianguis(Base):
 
 
 class Traspaso(Base):
-    """Pares que se pasan del Local a un evento de tianguis, con su reparto por socio."""
+    """Mercancía nueva que se lleva a un evento de tianguis, con su reparto por socio. No sale del Local."""
 
     __tablename__ = "traspasos"
 

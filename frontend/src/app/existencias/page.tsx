@@ -1,15 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Search } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { FotoModelo } from "@/components/FotoModelo";
-import { AlertaError, Cargando, Vacio } from "@/components/ui";
+import { AlertaError, Buscador, Cargando, Chips, Vacio } from "@/components/ui";
 import { conQuery } from "@/lib/api";
 import { TALLAS } from "@/lib/constants";
 import { formatMXN } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { ExistenciasLugar } from "@/lib/types";
+
+const OPCIONES_TALLA: { valor: string | null; texto: string }[] = [
+  { valor: null, texto: "Todas" },
+  ...TALLAS.map((t) => ({ valor: t, texto: t })),
+];
 
 /** Qué hay para vender donde está el vendedor: modelo por modelo, cuántos pares quedan de cada talla. */
 export default function ExistenciasPage() {
@@ -22,41 +26,10 @@ export default function ExistenciasPage() {
   const pares = datos?.modelos.reduce((s, m) => s + m.total, 0) ?? 0;
 
   return (
-    <AppShell title="Existencias" subtitle={lugar ? `En ${lugar}` : undefined}>
+    <AppShell title="Existencias" subtitle={lugar ? `En ${lugar}` : undefined} subtitleMovil={lugar ? `En ${lugar}` : undefined}>
       <div className="space-y-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-brand-muted" />
-          <input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar modelo"
-            aria-label="Buscar modelo"
-            className="campo pl-10"
-          />
-        </div>
-
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Filtrar por talla">
-          {[null, ...TALLAS].map((t) => {
-            const elegida = talla === t;
-            return (
-              <button
-                key={t ?? "todas"}
-                type="button"
-                role="radio"
-                aria-checked={elegida}
-                onClick={() => setTalla(t)}
-                className={`cifra shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
-                  elegida
-                    ? "border-brand-primary bg-brand-primary text-brand-on-primary"
-                    : "border-brand-border bg-brand-surface hover:border-brand-primary"
-                }`}
-              >
-                {t ?? "Todas"}
-              </button>
-            );
-          })}
-        </div>
+        <Buscador valor={q} onCambiar={setQ} placeholder="Buscar modelo" />
+        <Chips valor={talla} opciones={OPCIONES_TALLA} onCambiar={setTalla} etiqueta="Filtrar por talla" />
 
         <AlertaError mensaje={error} />
 
@@ -80,13 +53,13 @@ export default function ExistenciasPage() {
                 {datos.modelos.length} {datos.modelos.length === 1 ? "modelo" : "modelos"} · {pares}{" "}
                 {pares === 1 ? "par" : "pares"}
               </p>
-              <ul className="space-y-3">
+              <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
                 {datos.modelos.map((m) => (
-                  <li key={m.modelo.id} className="tarjeta p-3">
+                  <li key={m.modelo.id} className="tarjeta p-4">
                     <div className="flex items-center gap-3">
                       <FotoModelo modelo={m.modelo} className="h-14 w-14 shrink-0 rounded-lg" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold">
+                        <p className="truncate font-display text-base font-extrabold text-brand-dark">
                           {m.modelo.marca} {m.modelo.nombre}
                         </p>
                         <p className="cifra text-sm text-brand-muted">
@@ -101,7 +74,7 @@ export default function ExistenciasPage() {
                         return (
                           <div
                             key={t}
-                            className={`rounded-md border px-1 py-1 text-center ${
+                            className={`rounded-xl border px-1 py-1.5 text-center ${n > 0 || buscada ? "" : "max-md:hidden"} ${
                               buscada
                                 ? "border-brand-primary bg-brand-primary-suave"
                                 : n > 0

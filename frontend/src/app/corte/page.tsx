@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { Banknote, CalendarDays } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { AlertaError, Campo, Cargando, Insignia, Toast, useConfirmar, Vacio } from "@/components/ui";
+import { ICONO_METODO, METODOS } from "@/components/SelectorPago";
+import { AlertaError, Campo, Cargando, Heroe, Insignia, TituloSeccion, Toast, useConfirmar, Vacio } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { api, conQuery, mensajeError } from "@/lib/api";
 import { NOMBRE_METODO, formatFechaHora, formatMXN } from "@/lib/format";
 import { useApi, useHoy, useToast } from "@/lib/hooks";
 import type { Cierre, CorteDia, CorteMio, MetodoPago, TotalMetodo, Ubicacion, Usuario } from "@/lib/types";
 
-const METODOS: MetodoPago[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA"];
 const DINERO = /^\d{1,8}(\.\d{1,2})?$/;
 
 /** Diferencia en pesos con su tono: 0 cuadra; otra cifra es faltante (−) o sobrante (+). */
@@ -23,32 +24,40 @@ function Diferencia({ valor }: { valor: string }) {
   );
 }
 
-function Metodos({ por_metodo }: { por_metodo: Record<MetodoPago, TotalMetodo> }) {
+/** `plano`: dentro de otra tarjeta; en celular va sin su propio marco. */
+function Metodos({ por_metodo, plano = false }: { por_metodo: Record<MetodoPago, TotalMetodo>; plano?: boolean }) {
   return (
-    <div className="grid gap-2 sm:grid-cols-3">
-      {METODOS.map((m) => (
-        <div key={m} className="flex items-baseline justify-between gap-2 rounded-xl bg-brand-raised px-3 py-2 sm:block sm:py-3">
-          <p className="text-sm text-brand-muted sm:text-xs">
-            {NOMBRE_METODO[m]}
-            <span className="cifra sm:hidden">
-              {" "}· {por_metodo[m].tickets} {por_metodo[m].tickets === 1 ? "ticket" : "tickets"}
+    <ul
+      className={`divide-y divide-brand-border/70 rounded-2xl border border-brand-border/70 bg-brand-surface px-4 ${
+        plano ? "max-md:rounded-none max-md:border-0 max-md:px-0" : "max-md:border-transparent"
+      }`}
+    >
+      {METODOS.map((m) => {
+        const Icono = ICONO_METODO[m];
+        return (
+          <li key={m} className="flex items-center gap-3 py-3 max-md:py-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-primary-suave text-brand-primary">
+              <Icono className="h-[18px] w-[18px]" />
             </span>
-          </p>
-          <p className="cifra font-bold sm:mt-1">{formatMXN(por_metodo[m].total)}</p>
-          <p className="cifra hidden text-xs text-brand-muted sm:block">
-            {por_metodo[m].tickets} {por_metodo[m].tickets === 1 ? "ticket" : "tickets"}
-          </p>
-        </div>
-      ))}
-    </div>
+            <span className="min-w-0 flex-1 text-sm">
+              <span className="block font-semibold">{NOMBRE_METODO[m]}</span>
+              <span className="cifra block text-xs text-brand-muted">
+                {por_metodo[m].tickets} {por_metodo[m].tickets === 1 ? "ticket" : "tickets"}
+              </span>
+            </span>
+            <span className="cifra font-display text-lg font-extrabold text-brand-dark">{formatMXN(por_metodo[m].total)}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 function ResumenCierre({ cierre, despues }: { cierre: Cierre; despues: string }) {
   return (
-    <div className="space-y-2 rounded-xl border border-brand-border p-3">
+    <div className="space-y-3 rounded-2xl border border-brand-border bg-brand-surface p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-bold">Caja cerrada</p>
+        <p className="font-display font-extrabold text-brand-dark">Caja cerrada</p>
         <span className="text-xs text-brand-muted">{formatFechaHora(cierre.creado_en)}</span>
       </div>
       <dl className="cifra grid grid-cols-3 gap-2 text-sm">
@@ -112,26 +121,26 @@ function MiCaja() {
   }
 
   return (
-    <section className="tarjeta space-y-4 p-4" aria-label="Mi caja de hoy">
+    <section className="space-y-4" aria-label="Mi caja de hoy">
       <Toast toast={toast} onCerrar={cerrar} />
       {dialogo}
-      <h2 className="titulo-seccion text-xl">Mi caja de hoy</h2>
       <AlertaError mensaje={corte.error} />
       {!datos ? (
         <Cargando filas={2} />
       ) : (
         <>
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <p className="etiqueta mb-0">Efectivo esperado</p>
-              <p className="cifra text-3xl font-bold">{formatMXN(datos.efectivo_esperado)}</p>
-            </div>
-            <p className="cifra text-right text-sm text-brand-muted">
+          <Heroe
+            icono={Banknote}
+            etiqueta={datos.cierre ? "Efectivo esperado hoy" : "Efectivo que debe haber en tu caja"}
+            valor={formatMXN(datos.efectivo_esperado)}
+          >
+            <span>
               {datos.tickets} {datos.tickets === 1 ? "ticket" : "tickets"} · {datos.pares} {datos.pares === 1 ? "par" : "pares"}
-              <br />
-              Total {formatMXN(datos.total)}
-            </p>
-          </div>
+            </span>
+            <span>
+              Total <strong className="text-white">{formatMXN(datos.total)}</strong>
+            </span>
+          </Heroe>
           <Metodos por_metodo={datos.por_metodo} />
           {datos.canceladas.tickets > 0 && (
             <p className="text-xs text-brand-muted">
@@ -142,7 +151,7 @@ function MiCaja() {
             <ResumenCierre cierre={datos.cierre} despues={datos.vendido_despues_del_cierre} />
           ) : (
             <form
-              className="space-y-3"
+              className="tarjeta space-y-4 p-4 sm:p-5"
               onSubmit={(e) => {
                 e.preventDefault();
                 void cerrarCaja();
@@ -186,9 +195,12 @@ function CortesDelDia() {
   const datos = dia.datos;
 
   return (
-    <section className="tarjeta space-y-4 p-4" aria-label="Cortes del día">
-      <h2 className="titulo-seccion text-xl">Cortes del día</h2>
-      <div className="grid gap-2 sm:grid-cols-3">
+    <section
+      className="tarjeta space-y-4 p-4 sm:p-5 max-md:mt-4 max-md:space-y-3 max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:shadow-none"
+      aria-label="Cortes del día"
+    >
+      <TituloSeccion icono={CalendarDays}>Cortes del día</TituloSeccion>
+      <div className="fila-filtros grid gap-2 sm:grid-cols-3 lg:grid-cols-2 lg:[&>input]:col-span-2">
         <input
           type="date"
           className="campo"
@@ -223,7 +235,7 @@ function CortesDelDia() {
         <>
           <ul className="space-y-3">
             {datos.por_vendedor.map((f) => (
-              <li key={f.usuario.id} className="space-y-3 rounded-xl border border-brand-border p-3">
+              <li key={f.usuario.id} className="space-y-3 rounded-2xl bg-brand-bg p-4 max-md:space-y-1.5 max-md:bg-brand-surface">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-bold">{f.usuario.nombre}</p>
@@ -231,7 +243,7 @@ function CortesDelDia() {
                   </div>
                   {f.cierre ? <Diferencia valor={f.cierre.diferencia} /> : <Insignia tono="apagado">Sin cerrar</Insignia>}
                 </div>
-                <Metodos por_metodo={f.por_metodo} />
+                <Metodos por_metodo={f.por_metodo} plano />
                 <p className="cifra text-sm text-brand-muted">
                   Total {formatMXN(f.total)} · comisión {formatMXN(f.comision)}
                   {f.canceladas.tickets > 0 && ` · ${f.canceladas.tickets} cancelada(s) por ${formatMXN(f.canceladas.total)}`}
@@ -260,7 +272,7 @@ export default function CortePage() {
   const { esSocio } = useAuth();
   return (
     <AppShell title="Corte" subtitle="Cierre de caja">
-      <div className="mx-auto max-w-3xl space-y-4">
+      <div className={esSocio ? "grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-6" : "max-w-2xl"}>
         <MiCaja />
         {esSocio && <CortesDelDia />}
       </div>

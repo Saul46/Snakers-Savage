@@ -53,5 +53,12 @@ export function fechaCorta(iso: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
+/** "Hoy" o "Martes 15 de diciembre". */
+export function encabezadoDia(iso: string, hoy: string | null): string {
+  if (iso === hoy) return "Hoy";
+  const texto = DIA_LARGO.format(aFecha(iso));
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
 /** Primer día del mes de una fecha "YYYY-MM-DD". */
 export const inicioDeMes = (iso: string) => `${iso.slice(0, 8)}01`;

@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeftRight, Search, X } from "lucide-react";
+import { ArrowLeftRight, X } from "lucide-react";
 import { BuscadorModelo } from "@/components/BuscadorModelo";
 import { FotoModelo } from "@/components/FotoModelo";
-import { AlertaError, Campo, Cargando, Insignia, Segmentado, Vacio } from "@/components/ui";
+import { SelectorPago } from "@/components/SelectorPago";
+import { AlertaError, Buscador, Campo, Cargando, Insignia, Vacio } from "@/components/ui";
 import { api, conQuery, mensajeError } from "@/lib/api";
 import { TALLAS, etiquetaTalla } from "@/lib/constants";
-import { NOMBRE_METODO, NOMBRE_MODALIDAD, formatFechaHora, formatMXN } from "@/lib/format";
+import { formatFechaHora, formatMXN } from "@/lib/format";
 import { useApi, useHoy } from "@/lib/hooks";
 import type {
   CambioIn,
@@ -29,12 +30,6 @@ export interface ParCambiable {
   /** Precio de lista con el que se vendió: contra este se calcula la diferencia. */
   precioLista: string;
 }
-
-const METODOS = (Object.keys(NOMBRE_METODO) as MetodoPago[]).map((m) => ({ valor: m, texto: NOMBRE_METODO[m] }));
-const MODALIDADES = (Object.keys(NOMBRE_MODALIDAD) as ModalidadTarjeta[]).map((m) => ({
-  valor: m,
-  texto: NOMBRE_MODALIDAD[m],
-}));
 
 const centavos = (x: string | number) => Math.round(Number(x) * 100);
 
@@ -94,8 +89,8 @@ export function FormCambio({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3 rounded-lg bg-brand-raised p-3">
-        <FotoModelo modelo={par.modelo} className="h-12 w-12 shrink-0 rounded-lg" />
+      <div className="flex items-center gap-3 rounded-xl bg-brand-raised p-3">
+        <FotoModelo modelo={par.modelo} className="h-12 w-12 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1 text-sm">
           <p className="text-xs text-brand-muted">Regresa</p>
           <p className="truncate font-semibold">
@@ -110,7 +105,7 @@ export function FormCambio({
       <div>
         <p className="etiqueta">Se lleva</p>
         <div className="flex items-center gap-3">
-          <FotoModelo modelo={modelo} className="h-12 w-12 shrink-0 rounded-lg" />
+          <FotoModelo modelo={modelo} className="h-12 w-12 shrink-0 rounded-xl" />
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">
             {modelo.marca} {modelo.nombre}
             {precioNuevo !== null && <span className="cifra block font-normal text-brand-muted">{formatMXN(precioNuevo)}</span>}
@@ -146,7 +141,7 @@ export function FormCambio({
                   disabled={quedan <= 0}
                   onClick={() => setTalla(t)}
                   aria-label={`${etiquetaTalla(t)}: ${quedan === 1 ? "1 disponible" : `${quedan} disponibles`}`}
-                  className={`rounded-lg border px-1.5 py-1.5 text-left transition ${
+                  className={`rounded-xl border px-1.5 py-1.5 text-left transition ${
                     elegida
                       ? "border-brand-primary bg-brand-primary-suave"
                       : "border-brand-border bg-brand-surface enabled:hover:border-brand-primary"
@@ -163,15 +158,18 @@ export function FormCambio({
       </div>
 
       {diferencia > 0 ? (
-        <div className="space-y-3 rounded-lg border border-brand-border p-3">
+        <div className="space-y-3 rounded-xl border border-brand-border p-3">
           <p className="text-sm">
             El par nuevo cuesta más: cobra <span className="cifra font-bold">{formatMXN(diferencia / 100)}</span> de
             diferencia.
           </p>
-          <Segmentado valor={metodo} opciones={METODOS} onCambiar={setMetodo} etiqueta="Cómo se paga la diferencia" />
-          {metodo === "TARJETA" && (
-            <Segmentado valor={modalidad} opciones={MODALIDADES} onCambiar={setModalidad} etiqueta="Modalidad de tarjeta" />
-          )}
+          <SelectorPago
+            metodo={metodo}
+            modalidad={modalidad}
+            onMetodo={setMetodo}
+            onModalidad={setModalidad}
+            etiqueta="Cómo se paga la diferencia"
+          />
         </div>
       ) : (
         precioNuevo !== null &&
@@ -207,17 +205,7 @@ export function VentasParaCambio({ onElegir }: { onElegir: (p: ParCambiable) => 
   return (
     <div className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-brand-muted" />
-          <input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar por modelo"
-            aria-label="Buscar la venta por modelo"
-            className="campo pl-10"
-          />
-        </div>
+        <Buscador valor={q} onCambiar={setQ} placeholder="Buscar por modelo" etiqueta="Buscar la venta por modelo" />
         <div className="flex gap-2">
           <input
             type="date"
@@ -255,7 +243,7 @@ export function VentasParaCambio({ onElegir }: { onElegir: (p: ParCambiable) => 
       ) : (
         <ul className="max-h-[55vh] space-y-2 overflow-y-auto">
           {(ventas.datos ?? []).map((v) => (
-            <li key={v.id} className="rounded-lg border border-brand-border p-3">
+            <li key={v.id} className="rounded-xl border border-brand-border p-3">
               <p className="cifra text-xs text-brand-muted">
                 {formatFechaHora(v.fecha)}
                 {v.ubicacion && ` · ${v.ubicacion.nombre}`} · {formatMXN(v.total)}
@@ -265,7 +253,7 @@ export function VentasParaCambio({ onElegir }: { onElegir: (p: ParCambiable) => 
                   .filter((r) => !r.diferencia_cambio)
                   .map((r) => (
                     <li key={r.id} className="flex items-center gap-3">
-                      <FotoModelo modelo={r.modelo} className="h-10 w-10 shrink-0 rounded-lg" />
+                      <FotoModelo modelo={r.modelo} className="h-10 w-10 shrink-0 rounded-xl" />
                       <div className="min-w-0 flex-1 text-sm">
                         <p className="truncate font-semibold">
                           {r.modelo.marca} {r.modelo.nombre}
@@ -277,7 +265,7 @@ export function VentasParaCambio({ onElegir }: { onElegir: (p: ParCambiable) => 
                       </div>
                       <button
                         type="button"
-                        className="btn btn-neutro btn-chico"
+                        className="btn btn-suave btn-chico"
                         onClick={() =>
                           onElegir({
                             ventaId: v.id,

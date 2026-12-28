@@ -24,7 +24,7 @@ def test_corte_vendedor_tianguis_una_fila(client, admin_headers, crear_modelo, e
 def test_filtro_tianguis_incluye_eventos(client, admin_headers, crear_modelo, existencias, crear_tianguis,
                                          crear_evento, ubicacion_local):
     m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
-                                local=(6, 3), llevar=(5, 3))
+                                local=(1, 0), llevar=(5, 3))
     h = _vendedor_de(client, admin_headers, tid)
     client.post(VENTAS, headers=h, json=_par(m["id"]))
     client.post(VENTAS, headers=admin_headers, json=_par(m["id"]))  # una en el Local
@@ -44,7 +44,7 @@ def test_filtro_tianguis_incluye_eventos(client, admin_headers, crear_modelo, ex
 
 def test_resumen_evento_cuadra(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento):
     m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
-                                local=(6, 4), llevar=(5, 3))
+                                local=(1, 1), llevar=(5, 3))
     _traspasar(client, admin_headers, ev["id"], [{"modelo_id": m["id"], "talla": "4", "negro": 1, "verde": 1}])
     h = _vendedor_de(client, admin_headers, tid)
     for _ in range(3):
@@ -108,7 +108,7 @@ def test_corte_filtrado_socio_que_vendio_en_evento(client, admin_headers, crear_
                                                    crear_evento, ubicacion_local):
     """El socio vende en el Local y en un evento y cierra su caja: cada filtro muestra su cierre, sin faltantes."""
     m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
-                                local=(6, 3), llevar=(5, 3))
+                                local=(1, 0), llevar=(5, 3))
     client.post(VENTAS, headers=admin_headers, json=_par(m["id"]))  # $1,299 en el Local
     client.post(VENTAS, headers=admin_headers, json=_par(m["id"], evento_id=ev["id"]))  # $500 en el evento
     cierre = client.post("/api/v1/cortes", headers=admin_headers, json={"efectivo_contado": "1799"})

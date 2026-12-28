@@ -1,18 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeftRight, MapPin, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Footprints, MapPin, Receipt, Trash2, Wallet, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BuscadorModelo } from "@/components/BuscadorModelo";
 import { FormCambio, VentasParaCambio, type ParCambiable } from "@/components/CambioPar";
 import { FotoModelo } from "@/components/FotoModelo";
-import { AlertaError, Campo, Cargando, Modal, Segmentado, Toast, Vacio } from "@/components/ui";
+import { SelectorPago } from "@/components/SelectorPago";
+import { AlertaError, BarraAccion, Campo, Cargando, Modal, TituloSeccion, Toast, Vacio } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, api, conQuery, mensajeError } from "@/lib/api";
 import { centavos, estimarComision } from "@/lib/cobro";
 import { TALLAS, etiquetaTalla } from "@/lib/constants";
 import { fechaCorta } from "@/lib/fechas";
-import { NOMBRE_MODALIDAD, formatMXN } from "@/lib/format";
+import { formatMXN } from "@/lib/format";
 import { useApi, useToast } from "@/lib/hooks";
 import type {
   ConfigCobro,
@@ -35,16 +36,6 @@ interface Par {
 }
 
 let siguienteClave = 1;
-
-const METODOS: { valor: MetodoPago; texto: string }[] = [
-  { valor: "EFECTIVO", texto: "Efectivo" },
-  { valor: "TARJETA", texto: "Tarjeta" },
-  { valor: "TRANSFERENCIA", texto: "Transferencia" },
-];
-const MODALIDADES = (Object.keys(NOMBRE_MODALIDAD) as ModalidadTarjeta[]).map((m) => ({
-  valor: m,
-  texto: NOMBRE_MODALIDAD[m],
-}));
 
 const DINERO = /^\d{1,8}(\.\d{1,2})?$/;
 const precioValido = (s: string) => DINERO.test(s.trim()) && Number(s) > 0;
@@ -138,25 +129,28 @@ export default function VenderPage() {
     setError(null);
   }
 
+  const eligeLugar = esSocio && (abiertos.datos ?? []).length > 0;
+  const agotadas = TALLAS.filter((t) => (disponibles.datos?.[t] ?? 0) <= 0);
+  const sinTicket = ticket.length === 0;
   const subtitulo = lugar ? `Vendiendo en: ${lugar}` : "";
 
   // El vendedor de tianguis sin evento abierto (409) no tiene dónde vender
   if (!esSocio && lugarVenta.error && !lugarDatos) {
     return (
-      <AppShell title="Vender" subtitle={user?.ubicacion?.nombre}>
+      <AppShell title="Vender" subtitle={user?.ubicacion?.nombre} subtitleMovil={user?.ubicacion?.nombre}>
         <Vacio titulo={lugarVenta.error} texto="Pide a un socio que abra el evento de hoy." />
       </AppShell>
     );
   }
 
   const botonCambio = (
-    <button type="button" className="btn btn-neutro btn-chico" onClick={() => setCambio("lista")}>
+    <button type="button" className="btn btn-suave btn-chico" onClick={() => setCambio("lista")}>
       <ArrowLeftRight className="h-4 w-4" /> Cambio
     </button>
   );
 
   return (
-    <AppShell title="Vender" subtitle={subtitulo} acciones={botonCambio}>
+    <AppShell title="Vender" subtitle={subtitulo} subtitleMovil={eligeLugar ? undefined : subtitulo} acciones={botonCambio}>
       <Toast toast={toast} onCerrar={cerrar} />
       <Modal
         abierto={cambio !== null}
@@ -177,9 +171,12 @@ export default function VenderPage() {
           />
         )}
       </Modal>
-      <div className="mx-auto max-w-2xl space-y-4 pb-4">
-        {esSocio && (abiertos.datos ?? []).length > 0 && (
-          <Campo etiqueta="Lugar de venta">
+      {/* En celular todo va en una columna (los `contents` dejan que la barra de cobro siga a la vista desde el buscador);
+          en escritorio, el ticket y el cobro van a la derecha. */}
+      <div className="flex flex-col gap-4 pb-4 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
+        <div className="contents lg:block lg:space-y-4">
+        {eligeLugar && (
+          <Campo etiqueta="Lugar de venta" className="max-md:[&>.etiqueta]:sr-only">
             <select value={eventoElegido} onChange={(e) => cambiarLugar(e.target.value)} className="campo">
               <option value="">Local</option>
               {(abiertos.datos ?? []).map((ev) => (
@@ -191,163 +188,178 @@ export default function VenderPage() {
           </Campo>
         )}
         <AlertaError mensaje={lugarVenta.error} />
-        <section className="tarjeta space-y-4 p-4">
-          <BuscadorModelo
-            onElegir={setModelo}
-            placeholder="Buscar modelo para vender"
-            ruta="/ventas/modelos"
-            parametros={{ evento_id: eventoId }}
-            precio={precioBase}
-            sinResultados={`No hay pares en ${lugar} que coincidan con`}
-          />
-          {modelo && (
-            <div>
-              <div className="flex items-center gap-3">
-                <FotoModelo modelo={modelo} className="h-16 w-16 shrink-0 rounded-xl" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">
-                    {modelo.marca} {modelo.nombre}
-                  </p>
-                  <p className="cifra text-brand-muted">{formatMXN(precioBase(modelo))}</p>
-                </div>
-                <button type="button" className="btn btn-neutro btn-chico" onClick={() => setModelo(null)} aria-label="Quitar modelo">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <p className="etiqueta mt-4">Toca la talla para agregar un par</p>
-              {disponibles.cargando && !disponibles.datos ? (
-                <Cargando filas={1} />
-              ) : (
-                <div className="grid grid-cols-5 gap-1.5">
-                  {TALLAS.map((t) => {
-                    const llevas = enTicket(t);
-                    const quedan = Math.max((disponibles.datos?.[t] ?? 0) - llevas, 0);
-                    return (
-                      // Cada talla es como la etiqueta de una caja: el número grande y debajo cuántos pares quedan
-                      <button
-                        key={t}
-                        type="button"
-                        disabled={quedan <= 0}
-                        onClick={() => agregar(t)}
-                        aria-label={`${etiquetaTalla(t)}: ${quedan} disponibles${llevas ? `, ${llevas} en el ticket` : ""}`}
-                        className={`relative flex min-h-[4.25rem] flex-col items-start justify-between rounded-lg border px-1.5 pt-1.5 pb-2 text-left transition ${
-                          llevas
-                            ? "border-brand-primary bg-brand-primary-suave"
-                            : "border-brand-border bg-brand-surface enabled:hover:border-brand-primary"
-                        } disabled:border-dashed disabled:bg-brand-raised`}
-                      >
-                        <span className={`cifra font-display text-2xl leading-none font-bold ${quedan ? "" : "text-brand-muted/60"}`}>
-                          {t}
-                        </span>
-                        <span className={`cifra text-[11px] whitespace-nowrap ${quedan ? "text-brand-muted" : "text-brand-muted/70"}`}>
-                          {quedan ? `${quedan} ${quedan === 1 ? "par" : "pares"}` : "Agotada"}
-                        </span>
-                        {llevas > 0 && (
-                          <span className="cifra absolute top-1 right-1 grid h-5 min-w-5 place-items-center rounded-full bg-brand-primary px-1.5 text-[11px] font-bold text-brand-on-primary">
-                            {llevas}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <AlertaError mensaje={disponibles.error} className="mt-2" />
-            </div>
-          )}
-        </section>
-
-        <section className="tarjeta p-4">
-          <h2 className="titulo-seccion">Ticket</h2>
-          {ticket.length === 0 ? (
-            <p className="mt-2 text-sm text-brand-muted">Busca un modelo y toca una talla para agregarlo.</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-brand-border">
-              {ticket.map((p) => (
-                <li key={p.clave} className="flex items-center gap-3 py-2">
-                  <FotoModelo modelo={p.modelo} className="h-11 w-11 shrink-0 rounded-lg" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold">
-                      {p.modelo.marca} {p.modelo.nombre}
-                    </p>
-                    <p className="text-xs text-brand-muted">{etiquetaTalla(p.talla)}</p>
-                  </div>
-                  <input
-                    inputMode="decimal"
-                    value={p.precio}
-                    onChange={(e) => cambiarPrecio(p.clave, e.target.value)}
-                    aria-label={`Precio de ${p.modelo.nombre}, ${etiquetaTalla(p.talla)}`}
-                    aria-invalid={!precioValido(p.precio)}
-                    disabled={conPromo}
-                    className={`campo cifra w-28 text-right ${precioValido(p.precio) ? "" : "border-peligro"}`}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-neutro btn-chico"
-                    onClick={() => setTicket((t) => t.filter((x) => x.clave !== p.clave))}
-                    aria-label={`Quitar ${p.modelo.nombre}, ${etiquetaTalla(p.talla)}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="tarjeta space-y-4 p-4">
-          <div>
-            <p className="etiqueta">Forma de pago</p>
-            <Segmentado valor={metodo} opciones={METODOS} onCambiar={setMetodo} etiqueta="Forma de pago" />
-          </div>
-          {metodo === "TARJETA" && (
-            <div>
-              <p className="etiqueta">Modalidad</p>
-              <Segmentado valor={modalidad} opciones={MODALIDADES} onCambiar={setModalidad} etiqueta="Modalidad de tarjeta" />
-            </div>
-          )}
-          <label className="flex items-center gap-3 text-sm font-bold">
-            <input
-              type="checkbox"
-              checked={conPromo}
-              onChange={(e) => setConPromo(e.target.checked)}
-              className="h-5 w-5 accent-brand-primary"
+          <section className="tarjeta space-y-4 p-4 sm:p-5">
+            <TituloSeccion icono={Footprints} className="max-md:hidden">¿Qué se lleva?</TituloSeccion>
+            <BuscadorModelo
+              onElegir={setModelo}
+              placeholder="Buscar modelo para vender"
+              ruta="/ventas/modelos"
+              parametros={{ evento_id: eventoId }}
+              precio={precioBase}
+              sinResultados={`No hay pares en ${lugar} que coincidan con`}
             />
-            Precio de promoción
-          </label>
-          {conPromo && (
-            <Campo etiqueta="Total del ticket" ayuda="Se reparte por partes iguales entre los pares.">
-              <input
-                inputMode="decimal"
-                value={promo}
-                onChange={(e) => setPromo(e.target.value)}
-                placeholder="1000"
-                aria-invalid={!promoOk}
-                className="campo cifra"
-              />
-            </Campo>
+            {modelo && (
+              <div>
+                <div className="flex items-center gap-3">
+                  <FotoModelo modelo={modelo} className="h-16 w-16 shrink-0 rounded-xl" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-display text-lg font-extrabold text-brand-dark">
+                      {modelo.marca} {modelo.nombre}
+                    </p>
+                    <p className="cifra font-bold text-brand-primary">{formatMXN(precioBase(modelo))}</p>
+                  </div>
+                  <button type="button" className="btn btn-neutro btn-chico" onClick={() => setModelo(null)} aria-label="Quitar modelo">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="etiqueta mt-4">Toca la talla para agregar un par</p>
+                {disponibles.cargando && !disponibles.datos ? (
+                  <Cargando filas={1} />
+                ) : (
+                  <div className="grid grid-cols-5 gap-1.5 max-md:grid-cols-4 max-md:gap-2 sm:gap-2">
+                    {TALLAS.map((t) => {
+                      const llevas = enTicket(t);
+                      const quedan = Math.max((disponibles.datos?.[t] ?? 0) - llevas, 0);
+                      return (
+                        // Cada talla es como la etiqueta de una caja: el número grande y debajo cuántos pares quedan
+                        <button
+                          key={t}
+                          type="button"
+                          disabled={quedan <= 0}
+                          onClick={() => agregar(t)}
+                          aria-label={`${etiquetaTalla(t)}: ${quedan} disponibles${llevas ? `, ${llevas} en el ticket` : ""}`}
+                          className={`relative flex min-h-[4.25rem] flex-col items-start justify-between rounded-xl border-2 px-1.5 pt-1.5 pb-2 active:scale-[0.97] text-left transition ${
+                            llevas
+                              ? "border-brand-primary bg-brand-primary-suave"
+                              : "border-brand-border bg-brand-surface enabled:hover:border-brand-primary"
+                          } disabled:border-dashed disabled:bg-brand-raised max-md:min-h-16 max-md:px-2.5 ${
+                            quedan || llevas ? "" : "max-md:hidden"
+                          }`}
+                        >
+                          <span className={`cifra font-display text-2xl leading-none font-extrabold ${quedan ? "" : "text-brand-muted/60"}`}>
+                            {t}
+                          </span>
+                          <span className={`cifra text-[11px] whitespace-nowrap ${quedan ? "text-brand-muted" : "text-brand-muted/70"}`}>
+                            {quedan ? `${quedan} ${quedan === 1 ? "par" : "pares"}` : "Agotada"}
+                          </span>
+                          {llevas > 0 && (
+                            <span className="cifra absolute top-1 right-1 grid h-5 min-w-5 place-items-center rounded-full bg-brand-accent px-1.5 text-[11px] font-bold text-brand-dark">
+                              {llevas}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {disponibles.datos && agotadas.length > 0 && (
+                  <p className="cifra mt-3 text-xs text-brand-muted md:hidden">
+                    {agotadas.length === TALLAS.length ? "No queda ninguna talla aquí." : `Agotadas: ${agotadas.join(", ")}`}
+                  </p>
+                )}
+                <AlertaError mensaje={disponibles.error} className="mt-2" />
+              </div>
+            )}
+          </section>
+          {!modelo && sinTicket && (
+            <div className="md:hidden">
+              <Vacio titulo="¿Qué se lleva?" texto="Busca el modelo y toca la talla. El ticket y el cobro aparecen aquí." />
+            </div>
           )}
-        </section>
-
-        <AlertaError mensaje={error} />
-
-        <div className="sticky bottom-24 z-30 flex items-center gap-3 rounded-xl border border-brand-border bg-brand-surface/95 p-3 shadow-[0_8px_30px_rgba(21,25,26,0.12)] backdrop-blur md:bottom-4">
-          <p className="min-w-0 flex-1 text-sm leading-tight">
-            <span className="cifra block text-base font-bold">
-              {ticket.length} {ticket.length === 1 ? "par" : "pares"} · Total {formatMXN(totalCentavos / 100)}
-            </span>
-            {comision !== null && (
-              <span className="cifra text-brand-muted">Comisión estimada {formatMXN(comision / 100)}</span>
+        </div>
+        <div className="contents lg:block lg:space-y-4">
+          <section className={`tarjeta p-4 sm:p-5 ${sinTicket ? "max-md:hidden" : ""}`}>
+            <TituloSeccion icono={Receipt}>Ticket</TituloSeccion>
+            {ticket.length === 0 ? (
+              <p className="mt-3 rounded-xl bg-brand-bg p-3.5 text-sm text-brand-muted">Busca un modelo y toca una talla para agregarlo.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-brand-border">
+                {ticket.map((p) => (
+                  <li key={p.clave} className="flex items-center gap-3 py-2">
+                    <FotoModelo modelo={p.modelo} className="h-11 w-11 shrink-0 rounded-lg max-md:hidden" />
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-sm leading-tight font-bold">
+                        {p.modelo.marca} {p.modelo.nombre}
+                      </p>
+                      <p className="text-xs text-brand-muted">{etiquetaTalla(p.talla)}</p>
+                    </div>
+                    <input
+                      inputMode="decimal"
+                      value={p.precio}
+                      onChange={(e) => cambiarPrecio(p.clave, e.target.value)}
+                      aria-label={`Precio de ${p.modelo.nombre}, ${etiquetaTalla(p.talla)}`}
+                      aria-invalid={!precioValido(p.precio)}
+                      disabled={conPromo}
+                      className={`campo cifra !w-24 text-right sm:!w-28 ${precioValido(p.precio) ? "" : "border-peligro"}`}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-neutro btn-chico"
+                      onClick={() => setTicket((t) => t.filter((x) => x.clave !== p.clave))}
+                      aria-label={`Quitar ${p.modelo.nombre}, ${etiquetaTalla(p.talla)}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
-            {comision === null && (
-              <span className="flex items-center gap-1 text-brand-muted">
-                <MapPin className="h-3.5 w-3.5" /> {lugar}
-              </span>
+          </section>
+
+          <section className={`tarjeta space-y-4 p-4 sm:p-5 ${sinTicket ? "max-md:hidden" : ""}`}>
+            <TituloSeccion icono={Wallet}>¿Cómo paga?</TituloSeccion>
+            <SelectorPago
+              metodo={metodo}
+              modalidad={modalidad}
+              onMetodo={setMetodo}
+              onModalidad={setModalidad}
+              etiqueta="Forma de pago"
+            />
+            <label className="flex items-center gap-3 text-sm font-bold">
+              <input
+                type="checkbox"
+                checked={conPromo}
+                onChange={(e) => setConPromo(e.target.checked)}
+                className="h-5 w-5 accent-brand-primary"
+              />
+              Precio de promoción
+            </label>
+            {conPromo && (
+              <Campo etiqueta="Total del ticket" ayuda="Se reparte por partes iguales entre los pares.">
+                <input
+                  inputMode="decimal"
+                  value={promo}
+                  onChange={(e) => setPromo(e.target.value)}
+                  placeholder="1000"
+                  aria-invalid={!promoOk}
+                  className="campo cifra"
+                />
+              </Campo>
             )}
-          </p>
-          <button type="button" className="btn btn-primario px-6" disabled={!puedeCobrar} onClick={cobrar}>
-            {enviando ? "Cobrando…" : "Cobrar"}
-          </button>
+          </section>
+
+          <AlertaError mensaje={error} />
+
+          <BarraAccion
+            className={sinTicket ? "max-md:hidden" : ""}
+            principal={formatMXN(totalCentavos / 100)}
+            secundario={
+              <>
+                {ticket.length} {ticket.length === 1 ? "par" : "pares"}
+                {comision !== null ? (
+                  ` · comisión estimada ${formatMXN(comision / 100)}`
+                ) : (
+                  <span className="ml-2 inline-flex items-center gap-1">
+                    <MapPin className="h-3 w-3" /> {lugar}
+                  </span>
+                )}
+              </>
+            }
+          >
+            <button type="button" className="btn btn-acento !min-h-12 !px-6" disabled={!puedeCobrar} onClick={cobrar}>
+              {enviando ? "Cobrando…" : "Cobrar"}
+            </button>
+          </BarraAccion>
         </div>
       </div>
     </AppShell>

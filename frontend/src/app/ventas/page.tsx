@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { FormCambio, type ParCambiable } from "@/components/CambioPar";
+import { FiltroDueno, useDueno } from "@/components/FiltroDueno";
 import { TicketVenta } from "@/components/TicketVenta";
 import { AlertaError, Campo, Cargando, InsigniaSocio, Modal, Toast, Vacio } from "@/components/ui";
 import { ApiError, api, mensajeError } from "@/lib/api";
-import { formatMXN } from "@/lib/format";
+import { encabezadoDia } from "@/lib/fechas";
+import { NOMBRE_SOCIO, formatMXN } from "@/lib/format";
 import { useApi, useHoy, useToast } from "@/lib/hooks";
 import type { ClaveSocio, Ubicacion, Venta } from "@/lib/types";
 
 const CADA_MS = 3000;
-const CARGA_INICIAL = 200;
+const CARGA_INICIAL = 200; // el máximo del servidor: lo de hoy se suma con lo cargado, así que debe caber el día completo
 /**
  * Cada consulta vuelve a pedir las últimas ventas además de las nuevas. El id se asigna al empezar a guardar,
  * así que una venta lenta puede terminar después de otra con id mayor: sin este traslape el feed la saltaría.
@@ -40,7 +42,7 @@ function resumenDelDia(ventas: Venta[], hoy: string): Record<ClaveSocio, Totales
     if (v.estado !== "ACTIVA" || v.fecha.slice(0, 10) !== hoy) continue;
     for (const r of v.renglones) {
       const t = res[r.socio.clave];
-      t.pares += 1;
+      if (!r.diferencia_cambio) t.pares += 1; // la diferencia de un cambio es dinero, no un par
       t.bruto += Math.round(Number(r.precio) * 100);
       t.comision += Math.round(Number(r.comision) * 100);
       t.neto += Math.round(Number(r.neto) * 100);
@@ -49,8 +51,53 @@ function resumenDelDia(ventas: Venta[], hoy: string): Record<ClaveSocio, Totales
   return res;
 }
 
+/** Lo de hoy de un socio, en grande; lo del otro y lo de los dos, en chico. */
+function LoDeHoy({
+  resumen,
+  vista,
+  propio,
+  orden,
+}: {
+  resumen: Record<ClaveSocio, Totales>;
+  vista: ClaveSocio;
+  propio: ClaveSocio | null;
+  orden: ClaveSocio[];
+}) {
+  const t = resumen[vista];
+  const otro = orden.find((c) => c !== vista) ?? "VERDE";
+  const secundarias: [string, number][] = [
+    [otro === propio ? "Lo mío" : NOMBRE_SOCIO[otro], resumen[otro].neto],
+    ["Los dos", t.neto + resumen[otro].neto],
+  ];
+  return (
+    <section className="tarjeta p-4 sm:p-5" aria-label="Resumen de hoy">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-brand-muted">
+          {vista === propio ? "Tu neto de hoy" : `Neto de ${NOMBRE_SOCIO[vista]} hoy`}
+        </h2>
+        <InsigniaSocio clave={vista} />
+      </div>
+      <p className="cifra mt-1 font-display text-3xl font-extrabold text-brand-dark sm:text-4xl">{formatMXN(t.neto / 100)}</p>
+      <p className="cifra mt-1 text-sm text-brand-muted">
+        {t.pares} {t.pares === 1 ? "par" : "pares"} · Bruto {formatMXN(t.bruto / 100)}
+        {t.comision > 0 && ` · Comisión ${formatMXN(t.comision / 100)}`}
+      </p>
+      <dl className="cifra mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-brand-border/70 pt-2.5 text-xs text-brand-muted">
+        {secundarias.map(([nombre, neto]) => (
+          <div key={nombre} className="flex gap-1.5">
+            <dt>{nombre}</dt>
+            <dd className="font-semibold">{formatMXN(neto / 100)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export default function VentasPage() {
   const hoy = useHoy();
+  const dueno = useDueno();
+  const { propio, orden, vista } = dueno;
   const { toast, mostrar, cerrar } = useToast();
   const [ventas, setVentas] = useState<Venta[] | null>(null);
   const [nuevas, setNuevas] = useState<Set<number>>(new Set());
@@ -163,38 +210,44 @@ export default function VentasPage() {
   }
 
   const resumen = ventas && hoy ? resumenDelDia(ventas, hoy) : null;
+  // Un ticket con pares de los dos sale en lo de cada uno
+  const visibles = (ventas ?? []).filter((v) => vista === "AMBOS" || v.renglones.some((r) => r.socio.clave === vista));
 
   return (
     <AppShell title="Ventas" subtitle="En vivo: se actualiza cada 3 segundos">
       <Toast toast={toast} onCerrar={cerrar} />
-      <div className="mx-auto max-w-3xl space-y-4">
-        <select
-          value={ubicacionId}
-          onChange={(e) => cambiarUbicacion(e.target.value)}
-          aria-label="Lugar"
-          className="campo w-auto min-w-48"
-        >
-          <option value="">Todos los lugares</option>
-          {(ubicaciones.datos ?? []).map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.nombre}
-            </option>
-          ))}
-        </select>
-        {resumen && (
+      <div className="space-y-4">
+        <div className="fila-filtros flex flex-wrap items-center gap-3">
+          <FiltroDueno {...dueno} />
+          <select
+            value={ubicacionId}
+            onChange={(e) => cambiarUbicacion(e.target.value)}
+            aria-label="Lugar"
+            className="campo !w-auto min-w-48 max-md:min-h-11 max-md:rounded-full max-md:py-2 max-md:font-semibold"
+          >
+            <option value="">Todos los lugares</option>
+            {(ubicaciones.datos ?? []).map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+        {resumen && vista !== "AMBOS" && <LoDeHoy resumen={resumen} vista={vista} propio={propio} orden={orden} />}
+        {resumen && vista === "AMBOS" && (
           <section className="grid grid-cols-2 gap-3" aria-label="Resumen de hoy">
-            {(["NEGRO", "VERDE"] as ClaveSocio[]).map((clave) => {
+            {orden.map((clave) => {
               const t = resumen[clave];
               return (
-                <div key={clave} className="tarjeta p-3">
+                <div key={clave} className="tarjeta p-4 max-md:p-3.5 sm:p-5">
                   <div className="flex items-center justify-between">
                     <InsigniaSocio clave={clave} />
                     <span className="cifra text-xs text-brand-muted">
                       {t.pares} {t.pares === 1 ? "par" : "pares"} hoy
                     </span>
                   </div>
-                  <p className="cifra mt-2 text-xl font-bold">{formatMXN(t.neto / 100)}</p>
-                  <p className="cifra text-xs text-brand-muted">
+                  <p className="cifra mt-3 font-display text-xl max-md:mt-2 font-extrabold text-brand-dark sm:text-3xl">{formatMXN(t.neto / 100)}</p>
+                  <p className="cifra text-xs text-brand-muted max-md:hidden">
                     Bruto {formatMXN(t.bruto / 100)} · Comisión {formatMXN(t.comision / 100)}
                   </p>
                 </div>
@@ -207,18 +260,34 @@ export default function VentasPage() {
 
         {ventas === null ? (
           <Cargando filas={3} />
-        ) : ventas.length === 0 ? (
+        ) : visibles.length === 0 && ventas.length > 0 && vista !== "AMBOS" ? (
+          <Vacio
+            titulo={vista === propio ? "No hay ventas recientes tuyas" : `No hay ventas recientes de ${NOMBRE_SOCIO[vista]}`}
+            texto="En Los dos están todas las ventas."
+          />
+        ) : visibles.length === 0 ? (
           <Vacio titulo="Todavía no hay ventas" texto="Aquí aparece cada venta segundos después de registrarse." />
         ) : (
-          ventas.map((v) => (
-            <TicketVenta
-              key={v.id}
-              venta={v}
-              nueva={nuevas.has(v.id)}
-              onCancelar={abrirCancelar}
-              onCambiar={setCambiando}
-            />
-          ))
+          <div className="space-y-2">
+            {visibles.map((v, i) => {
+              const dia = v.fecha.slice(0, 10);
+              return (
+                <Fragment key={v.id}>
+                  {/* En celular cada renglón solo lleva la hora: el día va de encabezado */}
+                  {dia !== visibles[i - 1]?.fecha.slice(0, 10) && (
+                    <h2 className="titulo-seccion pt-2 text-base md:hidden">{encabezadoDia(dia, hoy)}</h2>
+                  )}
+                  <TicketVenta
+                    venta={v}
+                    vista={vista}
+                    nueva={nuevas.has(v.id)}
+                    onCancelar={abrirCancelar}
+                    onCambiar={setCambiando}
+                  />
+                </Fragment>
+              );
+            })}
+          </div>
         )}
       </div>
 

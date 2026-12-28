@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Calculator, CalendarClock, CreditCard } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { AlertaError, Cargando, Toast } from "@/components/ui";
+import { AlertaError, Cargando, TituloSeccion, Toast } from "@/components/ui";
 import { api, mensajeError } from "@/lib/api";
 import { estimarComision } from "@/lib/cobro";
 import { formatMXN } from "@/lib/format";
@@ -68,7 +69,7 @@ function Fila({
       <div className="flex items-center gap-2">
         {unidad === "$" && <span className="text-brand-muted">$</span>}
         <input
-          className="campo cifra w-24 text-right"
+          className="campo cifra !w-24 text-right"
           inputMode="decimal"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
@@ -102,15 +103,15 @@ export default function AjustesPage() {
   return (
     <AppShell title="Ajustes" subtitle="Tasas de tarjeta">
       <Toast toast={toast} onCerrar={cerrar} />
-      <div className="mx-auto max-w-2xl space-y-4">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <AlertaError mensaje={cobro.error} />
         {!datos ? (
           <Cargando filas={3} />
         ) : (
           <>
-            <section className="tarjeta p-4">
-              <h2 className="titulo-seccion">Meses sin intereses</h2>
-              <p className="text-sm text-brand-muted">Tasa extra según la modalidad. Contado no lleva tasa extra.</p>
+            <section className="tarjeta p-4 sm:p-5">
+              <TituloSeccion icono={CalendarClock}>Meses sin intereses</TituloSeccion>
+              <p className="mt-2 text-sm text-brand-muted">Tasa extra según la modalidad. Contado no lleva tasa extra.</p>
               <ul className="divide-y divide-brand-border">
                 {datos.tasas.map((t) => (
                   <Fila
@@ -125,8 +126,8 @@ export default function AjustesPage() {
                 ))}
               </ul>
             </section>
-            <section className="tarjeta p-4">
-              <h2 className="titulo-seccion">Cobro con tarjeta</h2>
+            <section className="tarjeta p-4 sm:p-5">
+              <TituloSeccion icono={CreditCard}>Cobro con tarjeta</TituloSeccion>
               <ul className="divide-y divide-brand-border">
                 {PARAMETROS.map((p) => (
                   <Fila
@@ -142,9 +143,9 @@ export default function AjustesPage() {
                 ))}
               </ul>
             </section>
-            <section className="tarjeta p-4" aria-label="Ejemplos">
-              <h2 className="titulo-seccion">Así queda un cobro de $1,000</h2>
-              <ul className="cifra mt-2 space-y-1 text-sm">
+            <section className="tarjeta p-4 sm:p-5" aria-label="Ejemplos">
+              <TituloSeccion icono={Calculator}>Así queda un cobro de $1,000</TituloSeccion>
+              <ul className="cifra mt-4 space-y-2 text-sm">
                 {datos.tasas.map((t) => (
                   <li key={t.clave} className="flex justify-between gap-2">
                     <span>{t.nombre}</span>

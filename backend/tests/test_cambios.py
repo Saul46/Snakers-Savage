@@ -183,7 +183,7 @@ def test_vendedor_hace_cambios_sin_ver_socios(client, admin_headers, crear_model
 def test_vendedor_de_tianguis_no_cambia_ventas_de_otro_lugar(client, admin_headers, crear_modelo, existencias,
                                                              crear_tianguis, crear_evento):
     m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
-                                local=(6, 3), llevar=(5, 3))
+                                local=(1, 0), llevar=(5, 3))
     del_local = _vender(client, admin_headers, m["id"])  # el socio vende en el Local
     h = _vendedor_de(client, admin_headers, tid)
     assert del_local["id"] not in [x["id"] for x in client.get(f"{VENTAS}/cambiables", headers=h).json()]
@@ -194,7 +194,7 @@ def test_vendedor_de_tianguis_no_cambia_ventas_de_otro_lugar(client, admin_heade
 def test_cambio_en_el_tianguis_usa_el_inventario_del_evento(client, admin_headers, crear_modelo, existencias,
                                                            crear_tianguis, crear_evento):
     m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
-                                local=(5, 3), llevar=(5, 3))
+                                local=(0, 0), llevar=(5, 3))
     h = _vendedor_de(client, admin_headers, tid)
     v = _vender(client, h, m["id"])
     lugar = ev["ubicacion"]["id"]
@@ -236,7 +236,7 @@ def test_venta_de_tianguis_cambiada_en_el_local_no_descuadra_el_evento(
     client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento
 ):
     m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
-                                local=(0, 1), llevar=(0, 1))
+                                local=(0, 0), llevar=(0, 1))
     otro = crear_modelo(marca="Adidas", nombre="Samba", precio_local="400.00")
     existencias(otro["id"], {"4": (1, 0)})
     h = _vendedor_de(client, admin_headers, tid)
@@ -262,7 +262,7 @@ def test_venta_del_local_cambiada_en_el_evento_entra_y_sale_del_evento(
     client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento
 ):
     m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
-                                local=(1, 1), llevar=(0, 1))
+                                local=(1, 0), llevar=(0, 1))
     v = _vender(client, admin_headers, m["id"])  # en el Local: el par de Negro
     r = _cambiar(client, admin_headers, v["id"], v["renglones"][0]["id"], m["id"], "4", evento_id=ev["id"])
     assert r.status_code == 200, r.text
@@ -277,7 +277,7 @@ def test_venta_del_local_cambiada_en_el_evento_entra_y_sale_del_evento(
 def test_cambio_dentro_del_mismo_evento_cuadra(client, admin_headers, crear_modelo, existencias, crear_tianguis,
                                               crear_evento):
     m, tid, ev = _evento_armado(client, admin_headers, crear_modelo, existencias, crear_tianguis, crear_evento,
-                                local=(2, 1), llevar=(2, 1))
+                                local=(0, 0), llevar=(2, 1))
     h = _vendedor_de(client, admin_headers, tid)
     v = _vender(client, h, m["id"])  # empieza el que tiene más: Negro
     rid = client.get(f"{VENTAS}/cambiables", headers=h).json()[0]["renglones"][0]["id"]

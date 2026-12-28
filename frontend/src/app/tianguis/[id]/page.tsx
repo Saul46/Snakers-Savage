@@ -3,15 +3,18 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Pencil, X } from "lucide-react";
+import { ArrowLeft, Pencil, Tent } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BuscadorModelo } from "@/components/BuscadorModelo";
-import { FotoModelo } from "@/components/FotoModelo";
+import { conTalla, renglonesDe, sumarTodo, TarjetaModelo, type ModeloConPares } from "@/components/CapturaPares";
+import { FiltroDueno, useDueno } from "@/components/FiltroDueno";
 import { TablaInventario } from "@/components/TablaInventario";
 import {
   AlertaError,
+  BarraAccion,
   Campo,
   Cargando,
+  Heroe,
   Insignia,
   InsigniaSocio,
   Modal,
@@ -21,42 +24,34 @@ import {
   Vacio,
 } from "@/components/ui";
 import { api, mensajeError } from "@/lib/api";
-import { TALLAS } from "@/lib/constants";
 import { fechaCorta } from "@/lib/fechas";
-import { formatMXN, NOMBRE_SOCIO } from "@/lib/format";
+import { formatMXN } from "@/lib/format";
 import { useApi, useToast } from "@/lib/hooks";
 import type {
   CierreEvento,
   ClaveSocio,
   Evento,
   FilaInventario,
-  Modelo,
-  RenglonTraspaso,
   ResumenEvento,
   ResumenEventoSocio,
-  Ubicacion,
 } from "@/lib/types";
 
 type Pestana = "armar" | "inventario";
-const SOCIOS: ClaveSocio[] = ["NEGRO", "VERDE"];
-type Captura = Record<string, { NEGRO: number; VERDE: number }>; // llave "modelo|talla"
-
-const llave = (modeloId: number, talla: string) => `${modeloId}|${talla}`;
 
 function TarjetaSocio({ clave, s, abierto }: { clave: ClaveSocio; s: ResumenEventoSocio; abierto: boolean }) {
   const filas: [string, number][] = [
     ["Llevados", s.llevados],
     ["Vendidos", s.vendidos],
-    abierto ? ["En el evento", s.en_evento] : ["Regresados", s.regresados],
+    abierto ? ["En el evento", s.en_evento] : ["Al Local", s.regresados],
   ];
   return (
-    <div className="tarjeta p-4">
+    <div className="tarjeta p-4 max-md:p-3.5">
       <InsigniaSocio clave={clave} />
-      <dl className="cifra mt-3 grid grid-cols-3 gap-2 text-sm">
+      <dl className="cifra mt-3 grid grid-cols-3 gap-2 text-sm max-md:grid-cols-1 max-md:gap-0.5">
         {filas.map(([t, v]) => (
-          <div key={t}>
+          <div key={t} className="max-md:flex max-md:items-baseline max-md:justify-between">
             <dt className="text-xs text-brand-muted">{t}</dt>
-            <dd className="text-lg font-bold">{v}</dd>
+            <dd className="font-display text-2xl font-extrabold text-brand-dark max-md:text-lg max-md:leading-snug">{v}</dd>
           </div>
         ))}
       </dl>
@@ -65,7 +60,7 @@ function TarjetaSocio({ clave, s, abierto }: { clave: ClaveSocio; s: ResumenEven
           Cambios en el evento: entraron {s.entraron_por_cambio}, salieron {s.salieron_por_cambio}
         </p>
       )}
-      <dl className="cifra mt-3 grid grid-cols-3 gap-2 border-t border-brand-border pt-3 text-sm">
+      <dl className="cifra mt-3 grid grid-cols-3 gap-2 border-t border-brand-border pt-3 text-sm max-md:mt-2 max-md:grid-cols-1 max-md:gap-0.5 max-md:pt-2 max-md:text-xs max-md:[&>div]:flex max-md:[&>div]:items-baseline max-md:[&>div]:justify-between">
         <div>
           <dt className="text-xs text-brand-muted">Bruto</dt>
           <dd>{formatMXN(s.bruto)}</dd>
@@ -124,74 +119,24 @@ function FormPrecio({ evento, onListo }: { evento: Evento; onListo: () => void }
   );
 }
 
-function Cantidad({
-  valor,
-  maximo,
-  onCambiar,
-  etiqueta,
-}: {
-  valor: number;
-  maximo: number;
-  onCambiar: (n: number) => void;
-  etiqueta: string;
-}) {
-  return (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={0}
-      max={maximo}
-      value={valor === 0 ? "" : valor}
-      placeholder="0"
-      disabled={maximo === 0}
-      onChange={(e) => onCambiar(Math.min(maximo, Math.max(0, Math.floor(Number(e.target.value) || 0))))}
-      aria-label={etiqueta}
-      className="cifra h-10 w-14 rounded-xl border border-brand-border bg-brand-bg text-center font-bold outline-none focus:border-brand-primary disabled:opacity-30"
-    />
-  );
-}
-
-/** Pasar pares del Local al evento: varios modelos en un solo traspaso. */
+/** Agregar mercancía nueva al evento. No sale del Local: ahí solo entra lo que sobre al cerrar. */
 function Armar({ evento, onListo }: { evento: Evento; onListo: (pares: number) => void }) {
-  const ubicaciones = useApi<Ubicacion[]>("/ubicaciones");
-  const local = ubicaciones.datos?.find((u) => u.tipo === "LOCAL");
-  const inventarioLocal = useApi<FilaInventario[]>(local ? `/inventario?ubicacion_id=${local.id}` : null);
-  const [modelos, setModelos] = useState<Modelo[]>([]);
-  const [captura, setCaptura] = useState<Captura>({});
+  const [items, setItems] = useState<ModeloConPares[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const enLocal = (modeloId: number) => inventarioLocal.datos?.find((f) => f.modelo.id === modeloId);
-  const renglones: RenglonTraspaso[] = Object.entries(captura)
-    .map(([k, v]) => {
-      const [modelo, talla] = k.split("|");
-      return { modelo_id: Number(modelo), talla, negro: v.NEGRO, verde: v.VERDE };
-    })
-    .filter((r) => r.negro + r.verde > 0);
-  const total = renglones.reduce((a, r) => a + r.negro + r.verde, 0);
-
-  const poner = (modeloId: number, talla: string, socio: ClaveSocio, n: number) =>
-    setCaptura((c) => {
-      const actual = c[llave(modeloId, talla)] ?? { NEGRO: 0, VERDE: 0 };
-      return { ...c, [llave(modeloId, talla)]: { ...actual, [socio]: n } };
-    });
-
-  const quitar = (modeloId: number) => {
-    setModelos((ms) => ms.filter((m) => m.id !== modeloId));
-    setCaptura((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !k.startsWith(`${modeloId}|`))));
-  };
+  const totales = sumarTodo(items);
+  const total = totales.negro + totales.verde;
 
   const enviar = async () => {
     setError(null);
     setEnviando(true);
     try {
-      await api.post(`/eventos/${evento.id}/traspasos`, { renglones });
-      setModelos([]);
-      setCaptura({});
-      inventarioLocal.recargar();
+      await api.post(`/eventos/${evento.id}/traspasos`, { renglones: renglonesDe(items) });
+      setItems([]);
       onListo(total);
     } catch (err) {
-      setError(mensajeError(err, "No se pudieron pasar los pares"));
+      setError(mensajeError(err, "No se pudieron agregar los pares"));
     } finally {
       setEnviando(false);
     }
@@ -200,91 +145,36 @@ function Armar({ evento, onListo }: { evento: Evento; onListo: (pares: number) =
   return (
     <div className="space-y-4">
       <BuscadorModelo
-        onElegir={(m) => setModelos((ms) => [...ms, m])}
-        excluir={modelos.map((m) => m.id)}
+        onElegir={(m) => setItems((prev) => [...prev, { modelo: m, tallas: {} }])}
+        excluir={items.map((it) => it.modelo.id)}
         placeholder="Buscar modelo para llevar"
       />
-      <AlertaError mensaje={inventarioLocal.error ?? ubicaciones.error} />
-      {modelos.length === 0 ? (
-        <Vacio titulo="Elige qué llevar" texto="Busca un modelo y anota cuántos pares de Negro y de Verde pasan, por talla." />
+      {items.length === 0 ? (
+        <Vacio
+          titulo="Agrega lo que llevas"
+          texto="Busca cada modelo y pon cuántos pares nuevos llevas por talla, de Negro y de Verde. No se descuentan del Local; al cerrar, lo que sobre entra ahí."
+        />
       ) : (
-        <ul className="grid gap-3">
-          {modelos.map((m) => {
-            const fila = enLocal(m.id);
-            const tallas = TALLAS.filter((t) => (fila?.celdas[t]?.NEGRO ?? 0) + (fila?.celdas[t]?.VERDE ?? 0) > 0);
-            return (
-              <li key={m.id} className="tarjeta p-3.5">
-                <div className="flex items-center gap-3">
-                  <FotoModelo modelo={m} className="h-12 w-12 shrink-0 rounded-xl" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium text-brand-muted">{m.marca}</p>
-                    <p className="truncate font-bold">{m.nombre}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => quitar(m.id)}
-                    aria-label={`Quitar ${m.marca} ${m.nombre}`}
-                    className="rounded-xl p-2 text-brand-muted hover:bg-brand-raised hover:text-brand-text"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                {inventarioLocal.cargando && !inventarioLocal.datos ? (
-                  <Cargando filas={1} />
-                ) : tallas.length === 0 ? (
-                  <p className="mt-3 text-sm text-brand-muted">No hay pares de este modelo en el Local.</p>
-                ) : (
-                  <table className="mt-3 w-full text-sm">
-                    <thead>
-                      <tr className="text-xs text-brand-muted">
-                        <th className="py-1 text-left font-semibold">Talla</th>
-                        {SOCIOS.map((s) => (
-                          <th key={s} className="py-1 text-center font-semibold">
-                            <InsigniaSocio clave={s} />
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tallas.map((t) => (
-                        <tr key={t} className="border-t border-brand-border">
-                          <th scope="row" className="py-2 text-left font-display text-base">
-                            {t}
-                          </th>
-                          {SOCIOS.map((s) => {
-                            const hay = fila?.celdas[t]?.[s] ?? 0;
-                            return (
-                              <td key={s} className="py-2">
-                                <div className="flex items-center justify-center gap-2">
-                                  <Cantidad
-                                    valor={captura[llave(m.id, t)]?.[s] ?? 0}
-                                    maximo={hay}
-                                    onCambiar={(n) => poner(m.id, t, s, n)}
-                                    etiqueta={`Talla ${t} de ${NOMBRE_SOCIO[s]}`}
-                                  />
-                                  <span className="cifra w-10 text-xs text-brand-muted">de {hay}</span>
-                                </div>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        items.map((it) => (
+          <TarjetaModelo
+            key={it.modelo.id}
+            item={it}
+            onCambiar={(t, r) => setItems((prev) => conTalla(prev, it.modelo.id, t, r))}
+            onQuitar={() => setItems((prev) => prev.filter((x) => x.modelo.id !== it.modelo.id))}
+          />
+        ))
       )}
       <AlertaError mensaje={error} />
-      <button type="button" onClick={enviar} disabled={total === 0 || enviando} className="btn btn-primario w-full">
-        {enviando
-          ? "Pasando…"
-          : total === 0
-            ? "Pasar pares al evento"
-            : `Pasar ${total} ${total === 1 ? "par" : "pares"} al evento`}
-      </button>
+      {items.length > 0 && (
+        <BarraAccion
+          principal={`${total} ${total === 1 ? "par" : "pares"}`}
+          secundario={`Negro ${totales.negro} · Verde ${totales.verde}`}
+        >
+          <button type="button" onClick={enviar} disabled={total === 0 || enviando} className="btn btn-acento !min-h-12 !px-6">
+            {enviando ? "Agregando…" : "Agregar"}
+          </button>
+        </BarraAccion>
+      )}
     </div>
   );
 }
@@ -300,7 +190,15 @@ export default function EventoPage() {
   const { confirmar, dialogo } = useConfirmar();
   const { toast, mostrar, cerrar } = useToast();
 
+  const dueno = useDueno();
+  const { propio, orden, vista: duenoVisto } = dueno;
+
   const r = resumen.datos;
+  const mio = r && propio ? r.por_socio[propio] : null;
+  // En el inventario del evento, solo los modelos con pares de quien se está viendo
+  const filas = (inventario.datos ?? []).filter(
+    (f) => duenoVisto === "AMBOS" || (duenoVisto === "NEGRO" ? f.total_negro : f.total_verde) > 0
+  );
   const evento = r?.evento;
   const abierto = evento?.estado === "ABIERTO";
   const vista: Pestana = abierto ? pestana : "inventario";
@@ -316,7 +214,7 @@ export default function EventoPage() {
     const verde = r.por_socio.VERDE.en_evento;
     const ok = await confirmar({
       titulo: `¿Cerrar ${evento.tianguis.nombre}?`,
-      texto: `Regresan al Local ${negro} de Negro y ${verde} de Verde. Después ya no se puede vender ni pasar pares a este evento.`,
+      texto: `Entran al inventario del Local ${negro} de Negro y ${verde} de Verde. Después ya no se puede vender ni agregar pares a este evento.`,
       confirmar: "Cerrar evento",
       peligro: true,
     });
@@ -325,7 +223,7 @@ export default function EventoPage() {
     setCerrando(true);
     try {
       const c = await api.post<CierreEvento>(`/eventos/${evento.id}/cerrar`);
-      mostrar(`Evento cerrado: regresaron ${c.regresados.NEGRO} de Negro y ${c.regresados.VERDE} de Verde`);
+      mostrar(`Evento cerrado: entraron al Local ${c.regresados.NEGRO} de Negro y ${c.regresados.VERDE} de Verde`);
       recargar();
     } catch (err) {
       setError(mensajeError(err, "No se pudo cerrar el evento"));
@@ -338,6 +236,7 @@ export default function EventoPage() {
     <AppShell
       title={evento?.tianguis.nombre ?? "Evento"}
       subtitle={evento ? fechaCorta(evento.fecha) : undefined}
+      subtitleMovil={evento ? fechaCorta(evento.fecha) : undefined}
       acciones={
         <Link href="/tianguis" className="btn btn-neutro btn-chico" aria-label="Volver a tianguis">
           <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Tianguis</span>
@@ -349,27 +248,42 @@ export default function EventoPage() {
         <Cargando filas={3} />
       ) : r && evento ? (
         <>
-          <div className="tarjeta mb-4 flex flex-wrap items-center gap-3 p-4">
-            <Insignia tono={abierto ? "exito" : "apagado"}>{abierto ? "Abierto" : "Cerrado"}</Insignia>
-            <span className="cifra font-bold">{formatMXN(evento.precio)} por par</span>
-            {abierto && (
-              <button
-                type="button"
-                onClick={() => setEditandoPrecio(true)}
-                aria-label="Cambiar precio"
-                className="rounded-xl p-2 text-brand-muted hover:bg-brand-raised hover:text-brand-text"
-              >
-                <Pencil className="h-4 w-4" />
-              </button>
-            )}
-            <span className="cifra ml-auto text-sm text-brand-muted">
-              {r.tickets} {r.tickets === 1 ? "venta" : "ventas"} · {formatMXN(r.total)}
-            </span>
-            {evento.nota && <p className="w-full text-sm text-brand-muted">{evento.nota}</p>}
+          <div className="mb-4">
+            <Heroe
+              icono={Tent}
+              etiqueta={
+                <>
+                  {mio ? "Tu neto en el evento" : "Vendido en el evento"}
+                  <Insignia tono={abierto ? "aviso" : "apagado"}>{abierto ? "Abierto" : "Cerrado"}</Insignia>
+                </>
+              }
+              valor={formatMXN(mio ? mio.neto : r.total)}
+              accion={
+                abierto && (
+                  <button type="button" onClick={() => setEditandoPrecio(true)} className="btn btn-acento">
+                    <Pencil className="h-4 w-4" /> Cambiar precio
+                  </button>
+                )
+              }
+            >
+              {mio && (
+                <span>
+                  Vendiste <strong className="text-white">{mio.vendidos}</strong> {mio.vendidos === 1 ? "par" : "pares"}
+                </span>
+              )}
+              <span>
+                <strong className="text-white">{formatMXN(evento.precio)}</strong> por par
+              </span>
+              <span>
+                {mio && `Entre los dos ${formatMXN(r.total)} · `}
+                {r.tickets} {r.tickets === 1 ? "venta" : "ventas"}
+              </span>
+              {evento.nota && <span className="w-full">{evento.nota}</span>}
+            </Heroe>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            {SOCIOS.map((c) => (
+          <div className="grid gap-3 max-md:grid-cols-2 max-md:gap-2.5 sm:grid-cols-2">
+            {orden.map((c) => (
               <TarjetaSocio key={c} clave={c} s={r.por_socio[c]} abierto={abierto} />
             ))}
           </div>
@@ -396,22 +310,28 @@ export default function EventoPage() {
             <Armar
               evento={evento}
               onListo={(n) => {
-                mostrar(`${n} ${n === 1 ? "par pasó" : "pares pasaron"} al evento`);
+                mostrar(`${n} ${n === 1 ? "par agregado" : "pares agregados"} al evento`);
                 recargar();
               }}
             />
           ) : (
             <>
+              <FiltroDueno {...dueno} className="mb-3" />
               <AlertaError mensaje={inventario.error} className="mb-3" />
               {inventario.cargando && !inventario.datos ? (
                 <Cargando filas={2} />
               ) : (inventario.datos ?? []).length === 0 ? (
                 <Vacio
                   titulo={abierto ? "El evento está vacío" : "Sin pares en el evento"}
-                  texto={abierto ? "Pasa pares desde el Local en Armar." : "Lo que sobró ya regresó al Local."}
+                  texto={abierto ? "Agrega en Armar los pares que llevas." : "Lo que sobró ya entró al Local."}
+                />
+              ) : filas.length === 0 ? (
+                <Vacio
+                  titulo={duenoVisto === propio ? "No tienes pares en el evento" : "Sin pares de este socio"}
+                  texto="En Los dos está todo lo que hay en el evento."
                 />
               ) : (
-                <TablaInventario filas={inventario.datos ?? []} socio="AMBOS" />
+                <TablaInventario filas={filas} socio={duenoVisto} />
               )}
             </>
           )}
@@ -419,7 +339,7 @@ export default function EventoPage() {
           {abierto && (
             <div className="mt-10 border-t border-brand-border pt-6">
               <button type="button" onClick={cerrarEvento} disabled={cerrando} className="btn btn-peligro w-full sm:w-auto">
-                {cerrando ? "Cerrando…" : "Cerrar evento y regresar lo que sobró"}
+                {cerrando ? "Cerrando…" : "Cerrar evento y pasar lo que sobró al Local"}
               </button>
             </div>
           )}

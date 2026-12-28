@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Camera, Plus, Power, Search } from "lucide-react";
+import { Camera, Plus, Power } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { FotoModelo } from "@/components/FotoModelo";
-import { AlertaError, Campo, Cargando, Insignia, Modal, Toast, useConfirmar, Vacio } from "@/components/ui";
+import { AlertaError, Buscador, Campo, Cargando, Insignia, Modal, Toast, useConfirmar, Vacio } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { api, conQuery, mensajeError } from "@/lib/api";
 import { formatMXN } from "@/lib/format";
@@ -76,14 +76,14 @@ function FormModelo({
       <label className="group relative block cursor-pointer overflow-hidden rounded-2xl">
         {vistaPrevia ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={vistaPrevia} alt="Foto nueva" className="aspect-[4/3] w-full bg-brand-raised object-cover" />
+          <img src={vistaPrevia} alt="Foto nueva" className="aspect-[4/3] w-full bg-brand-raised object-cover max-md:aspect-[2/1]" />
         ) : (
           <FotoModelo
             modelo={{ marca: form.marca || "?", nombre: form.nombre, foto_url: modelo?.foto_url ?? null }}
-            className="aspect-[4/3] w-full"
+            className="aspect-[4/3] w-full max-md:aspect-[2/1]"
           />
         )}
-        <span className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-xs font-bold text-white transition group-hover:bg-black/85">
+        <span className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-brand-dark/85 px-3 py-1.5 text-xs font-bold text-white transition group-hover:bg-brand-dark">
           <Camera className="h-3.5 w-3.5" />
           {tieneFoto ? "Cambiar foto" : "Agregar foto"}
         </span>
@@ -181,17 +181,13 @@ export default function ModelosPage() {
       }
     >
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-brand-muted" />
-          <input
-            type="search"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar marca o modelo"
-            aria-label="Buscar modelo"
-            className="campo pl-10"
-          />
-        </div>
+        <Buscador
+          valor={busqueda}
+          onCambiar={setBusqueda}
+          placeholder="Buscar marca o modelo"
+          etiqueta="Buscar modelo"
+          className="flex-1"
+        />
         <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-muted select-none">
           <input
             type="checkbox"
@@ -207,21 +203,21 @@ export default function ModelosPage() {
       {modelos.cargando && !modelos.datos ? (
         <Cargando filas={4} />
       ) : lista.length > 0 ? (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-3 max-md:grid-cols-1 max-md:gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {lista.map((m) => (
             <li key={m.id}>
               <button
                 type="button"
                 onClick={() => setEditando(m)}
-                className={`tarjeta block w-full overflow-hidden text-left transition hover:border-brand-primary/60 ${
+                className={`tarjeta block w-full overflow-hidden text-left transition hover:border-brand-primary/60 max-md:flex max-md:items-center max-md:gap-3 max-md:p-2.5 max-md:pr-4 ${
                   m.activo ? "" : "opacity-55"
                 }`}
               >
-                <FotoModelo modelo={m} className="aspect-square w-full" />
-                <div className="p-3">
+                <FotoModelo modelo={m} className="aspect-square w-full max-md:h-14 max-md:w-14 max-md:shrink-0 max-md:rounded-xl" />
+                <div className="p-3 max-md:grid max-md:min-w-0 max-md:flex-1 max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:p-0">
                   <p className="text-xs font-medium text-brand-muted">{m.marca}</p>
-                  <p className="mt-0.5 line-clamp-2 leading-snug font-bold break-words">{m.nombre}</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <p className="mt-0.5 line-clamp-2 font-display leading-snug font-extrabold break-words text-brand-dark">{m.nombre}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 max-md:col-start-2 max-md:row-span-2 max-md:row-start-1 max-md:mt-0 max-md:flex-col max-md:items-end">
                     <span className="cifra font-bold text-brand-primary">{formatMXN(m.precio_local)}</span>
                     {!m.activo && <Insignia tono="apagado">Desactivado</Insignia>}
                   </div>

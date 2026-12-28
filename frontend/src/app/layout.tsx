@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
-import { Archivo, Bricolage_Grotesque } from "next/font/google";
+import { Archivo, Nunito } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 
 const archivo = Archivo({ subsets: ["latin"], display: "swap", variable: "--font-archivo" });
-const bricolage = Bricolage_Grotesque({ subsets: ["latin"], display: "swap", variable: "--font-bricolage" });
+const nunito = Nunito({ subsets: ["latin"], display: "swap", variable: "--font-nunito" });
 
 export const viewport: Viewport = {
   themeColor: "#EEF2F7",
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${archivo.variable} ${bricolage.variable}`}>
+    <html lang="es" className={`${archivo.variable} ${nunito.variable}`}>
       <body className="antialiased font-sans selection:bg-brand-primary selection:text-white">
         {/* AuthProvider lee la ruta (usePathname). Con cacheComponents, en una ruta dinámica como /tianguis/[id]
             ese dato no existe al prerenderizar: el Suspense deja un fondo vacío y la página llega al cargar. */}

@@ -616,7 +616,7 @@ class RenglonTraspaso(BaseModel):
     def _algo(self):
         if self.negro + self.verde == 0:
             raise PydanticCustomError(
-                "renglon_vacio", "en la talla {talla} no hay pares que pasar", {"talla": texto_talla(self.talla)}
+                "renglon_vacio", "en la talla {talla} no hay pares que agregar", {"talla": texto_talla(self.talla)}
             )
         return self
 

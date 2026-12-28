@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Search } from "lucide-react";
 import { FotoModelo } from "@/components/FotoModelo";
+import { Buscador } from "@/components/ui";
 import { conQuery, type ValorQuery } from "@/lib/api";
 import { formatMXN } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -40,19 +40,9 @@ export function BuscadorModelo({
 
   return (
     <div>
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-brand-muted" />
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          className="campo pl-10"
-        />
-      </div>
+      <Buscador valor={q} onCambiar={setQ} placeholder={placeholder} />
       {texto && (
-        <ul className="mt-2 overflow-hidden rounded-lg border border-brand-border bg-brand-surface shadow-sm">
+        <ul className="mt-2 overflow-hidden rounded-2xl border border-brand-border bg-brand-surface shadow-[0_12px_30px_-18px_rgba(20,38,75,0.5)]">
           {resultados.cargando && !resultados.datos ? (
             <li className="p-3 text-sm text-brand-muted">Buscando…</li>
           ) : lista.length === 0 ? (

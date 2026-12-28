@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { Minus, Plus, Search } from "lucide-react";
+import { History, Minus, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { FotoModelo } from "@/components/FotoModelo";
-import { type CeldaElegida, type FiltroSocio, TablaInventario } from "@/components/TablaInventario";
-import { AlertaError, Campo, Cargando, InsigniaSocio, Modal, Segmentado, Toast, Vacio } from "@/components/ui";
+import { FiltroDueno, useDueno } from "@/components/FiltroDueno";
+import { type CeldaElegida, TablaInventario } from "@/components/TablaInventario";
+import { AlertaError, Buscador, Campo, Cargando, InsigniaSocio, Modal, TituloSeccion, Toast, Vacio } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { api, conQuery, mensajeError } from "@/lib/api";
 import { formatFechaHora } from "@/lib/format";
@@ -126,7 +127,7 @@ function UltimosAjustes({ ajustes }: { ajustes: Bitacora[] }) {
     return <p className="text-sm text-brand-muted">Todavía no hay ajustes.</p>;
   }
   return (
-    <ul className="grid gap-2">
+    <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
       {ajustes.map((b) => (
         <li key={b.id} className="tarjeta p-3.5 text-sm">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -152,7 +153,8 @@ export default function InventarioPage() {
   const ubicaciones = useApi<Ubicacion[]>(esSocio ? "/ubicaciones" : null);
   // null = aún no elige: se usa el Local
   const [ubicacionElegida, setUbicacionElegida] = useState<string | null>(null);
-  const [socio, setSocio] = useState<FiltroSocio>("AMBOS");
+  const dueno = useDueno();
+  const { propio, vista: socio } = dueno;
   const [busqueda, setBusqueda] = useState("");
   const [incluirSinExistencia, setIncluirSinExistencia] = useState(false);
   const [celda, setCelda] = useState<CeldaElegida | null>(null);
@@ -178,15 +180,31 @@ export default function InventarioPage() {
   const totalNegro = filas.reduce((a, f) => a + f.total_negro, 0);
   const totalVerde = filas.reduce((a, f) => a + f.total_verde, 0);
 
+  // En celular va junto a los filtros; en escritorio, a un lado del buscador
+  const casillaSinExistencia = (className: string) => (
+    <label
+      className={`flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-muted select-none ${className}`}
+    >
+      <input
+        type="checkbox"
+        checked={incluirSinExistencia}
+        onChange={(e) => setIncluirSinExistencia(e.target.checked)}
+        className="h-4 w-4 accent-brand-primary"
+      />
+      Incluir modelos sin existencia
+    </label>
+  );
+
   return (
     <AppShell title="Inventario" subtitle="Cuántos pares tiene cada socio, por talla">
       <div className="mb-4 grid gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="fila-filtros flex flex-wrap items-center gap-3">
+          <FiltroDueno {...dueno} />
           <select
             value={ubicacionId ?? ""}
             onChange={(e) => setUbicacionElegida(e.target.value)}
             aria-label="Ubicación"
-            className="campo w-auto min-w-40 flex-1 sm:flex-none"
+            className="campo !w-auto min-w-40 flex-1 sm:flex-none"
           >
             {(ubicaciones.datos ?? []).map((u) => (
               <option key={u.id} value={u.id}>
@@ -195,38 +213,17 @@ export default function InventarioPage() {
             ))}
             <option value={TODAS}>Todas las ubicaciones</option>
           </select>
-          <Segmentado
-            etiqueta="Socio"
-            valor={socio}
-            onCambiar={setSocio}
-            opciones={[
-              { valor: "AMBOS", texto: "Ambos" },
-              { valor: "NEGRO", texto: "Negro" },
-              { valor: "VERDE", texto: "Verde" },
-            ]}
-          />
+          {casillaSinExistencia("md:hidden")}
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-brand-muted" />
-            <input
-              type="search"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar marca o modelo"
-              aria-label="Buscar en el inventario"
-              className="campo pl-10"
-            />
-          </div>
-          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-muted select-none">
-            <input
-              type="checkbox"
-              checked={incluirSinExistencia}
-              onChange={(e) => setIncluirSinExistencia(e.target.checked)}
-              className="h-4 w-4 accent-brand-primary"
-            />
-            Incluir modelos sin existencia
-          </label>
+        <div className="flex flex-col gap-3 max-md:order-first sm:flex-row sm:items-center">
+          <Buscador
+            valor={busqueda}
+            onCambiar={setBusqueda}
+            placeholder="Buscar marca o modelo"
+            etiqueta="Buscar en el inventario"
+            className="flex-1"
+          />
+          {casillaSinExistencia("max-md:hidden")}
         </div>
       </div>
 
@@ -237,13 +234,13 @@ export default function InventarioPage() {
       ) : filas.length > 0 ? (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-            <span className="cifra font-bold">{totalNegro + totalVerde} pares</span>
-            {socio !== "VERDE" && (
+            <span className="cifra mr-1 font-display text-2xl font-extrabold text-brand-dark">{totalNegro + totalVerde} pares{socio !== "AMBOS" && socio === propio ? " tuyos" : ""}</span>
+            {(socio === "AMBOS" || (socio === "NEGRO" && propio !== "NEGRO")) && (
               <span className="flex items-center gap-1.5">
                 <InsigniaSocio clave="NEGRO" /> <span className="cifra font-bold">{totalNegro}</span>
               </span>
             )}
-            {socio !== "NEGRO" && (
+            {(socio === "AMBOS" || (socio === "VERDE" && propio !== "VERDE")) && (
               <span className="flex items-center gap-1.5">
                 <InsigniaSocio clave="VERDE" /> <span className="cifra font-bold">{totalVerde}</span>
               </span>
@@ -256,7 +253,9 @@ export default function InventarioPage() {
           />
           <p className="mt-2 text-xs text-brand-muted">
             {ubicacion?.tipo === "LOCAL"
-              ? "Toca un número para corregir la existencia."
+              ? (
+                  <span className="max-md:hidden">Toca un número para corregir la existencia.</span>
+                )
               : ubicacion
                 ? "Incluye lo que hay en sus eventos abiertos. Las correcciones se hacen en el Local."
                 : "Elige el Local para poder corregir existencias."}
@@ -264,7 +263,7 @@ export default function InventarioPage() {
         </>
       ) : (
         <Vacio
-          titulo="Sin pares aquí"
+          titulo={socio !== "AMBOS" && socio === propio ? "No tienes pares aquí" : "Sin pares aquí"}
           texto={
             busqueda.trim()
               ? `Ningún modelo con existencia coincide con “${busqueda.trim()}”.`
@@ -273,7 +272,9 @@ export default function InventarioPage() {
         />
       )}
 
-      <h2 className="mt-10 mb-3 titulo-seccion text-xl">Últimos ajustes</h2>
+      <TituloSeccion icono={History} className="mt-10 mb-3">
+        Últimos ajustes
+      </TituloSeccion>
       <AlertaError mensaje={ajustes.error} className="mb-3" />
       {ajustes.cargando && !ajustes.datos ? <Cargando filas={2} /> : <UltimosAjustes ajustes={ajustes.datos ?? []} />}
 

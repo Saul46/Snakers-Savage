@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Eye, EyeOff, LogIn } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { Suela } from "@/components/Dibujos";
 import { Marca } from "@/components/Marca";
 import { AlertaError } from "@/components/ui";
 import { api, mensajeError } from "@/lib/api";
@@ -31,24 +32,24 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <section className="relative flex flex-col justify-between overflow-hidden px-7 pt-12 pb-10 md:w-[46%] md:bg-brand-text md:p-14">
-        <span className="md:hidden">
-          <Marca className="text-2xl" />
-        </span>
-        <span className="hidden md:block">
-          <Marca className="text-3xl" claro />
-        </span>
-        <div className="hidden md:block">
-          <p className="max-w-sm font-display text-5xl leading-[1.05] font-bold tracking-tight text-white">Cada par, con su dueño.</p>
-          <p className="mt-4 max-w-sm text-white/70">Ventas, inventario y cortes del Local y de los tianguis, en un solo lugar.</p>
+    <div className="flex min-h-screen flex-col bg-brand-dark md:flex-row">
+      <section className="relative flex flex-col justify-between overflow-hidden px-7 pt-12 pb-20 text-white md:w-[46%] md:p-14">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_60%_at_15%_0%,rgba(31,95,214,0.55),transparent_70%)]"
+        />
+        <Suela className="pointer-events-none absolute -top-12 -right-4 h-72 rotate-[24deg] text-brand-accent md:top-[42%] md:right-auto md:left-[58%] md:h-[27rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rotate-[62deg]" />
+        <Marca className="relative text-2xl md:text-3xl" claro />
+        <div className="relative hidden max-w-[17rem] md:block lg:max-w-xs">
+          <p className="font-display text-5xl leading-[1.05] font-extrabold tracking-tight">Cada par, con su dueño.</p>
+          <p className="mt-4 text-white/75">Ventas, inventario y cortes del Local y de los tianguis, en un solo lugar.</p>
         </div>
       </section>
 
-      <section className="flex flex-1 items-start justify-center px-5 pb-10 md:items-center md:px-10">
+      <section className="relative z-10 -mt-8 flex flex-1 items-start justify-center rounded-t-[32px] bg-brand-bg px-5 pt-10 pb-10 md:mt-0 md:items-center md:rounded-t-none md:rounded-l-[40px] md:px-10">
         <div className="w-full max-w-sm">
-          <h1 className="text-3xl font-bold">Entrar</h1>
-          <p className="mt-1 text-brand-muted">Usa el usuario que te dieron los socios.</p>
+          <h1 className="font-display text-3xl font-extrabold text-brand-dark">¡Hola de nuevo!</h1>
+          <p className="mt-1 text-brand-muted">Entra con el usuario que te dieron los socios.</p>
 
           <form onSubmit={entrar} className="mt-8 space-y-4">
             <label className="block">

@@ -3,14 +3,16 @@
 import React, { useState } from "react";
 import { KeyRound, MapPin, Plus, UserCheck, UserX } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { AlertaError, Campo, Cargando, Insignia, InsigniaSocio, Modal, Toast, useConfirmar, Vacio } from "@/components/ui";
+import { AlertaError, Campo, Cargando, Insignia, InsigniaSocio, Modal, Segmentado, Toast, useConfirmar, Vacio } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { api, mensajeError } from "@/lib/api";
-import { NOMBRE_ROL } from "@/lib/format";
+import { NOMBRE_ROL, iniciales } from "@/lib/format";
 import { useApi, useToast } from "@/lib/hooks";
 import type { ClaveSocio, Rol, Ubicacion, Usuario, UsuarioCreate } from "@/lib/types";
 
 const FORM_VACIO = { username: "", nombre: "", password: "", rol: "VENDEDOR" as Rol, socio: "NEGRO" as ClaveSocio, ubicacion: "" };
+
+const TIPOS = (["VENDEDOR", "ADMIN"] as Rol[]).map((rol) => ({ valor: rol, texto: NOMBRE_ROL[rol] }));
 
 function FormNuevoUsuario({
   ubicaciones,
@@ -49,22 +51,13 @@ function FormNuevoUsuario({
 
   return (
     <form onSubmit={guardar} className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-brand-bg p-1" role="radiogroup" aria-label="Tipo de usuario">
-        {(["VENDEDOR", "ADMIN"] as Rol[]).map((rol) => (
-          <button
-            key={rol}
-            type="button"
-            role="radio"
-            aria-checked={form.rol === rol}
-            onClick={() => setForm({ ...form, rol })}
-            className={`rounded-lg py-2 text-sm font-bold transition ${
-              form.rol === rol ? "bg-brand-primary text-brand-on-primary" : "text-brand-muted hover:text-brand-text"
-            }`}
-          >
-            {NOMBRE_ROL[rol]}
-          </button>
-        ))}
-      </div>
+      <Segmentado
+        valor={form.rol}
+        opciones={TIPOS}
+        onCambiar={(rol) => setForm({ ...form, rol })}
+        etiqueta="Tipo de usuario"
+        className="w-full"
+      />
 
       <Campo etiqueta="Nombre">
         <input required minLength={2} value={form.nombre} onChange={cambiar("nombre")} className="campo" placeholder="Ana López" />
@@ -191,27 +184,35 @@ export default function UsuariosPage() {
       {usuarios.cargando && !usuarios.datos ? (
         <Cargando />
       ) : usuarios.datos && usuarios.datos.length > 0 ? (
-        <ul className="grid gap-3">
+        <ul className="grid gap-2.5">
           {usuarios.datos.map((u) => (
             <li key={u.id} className={`tarjeta flex flex-col gap-3 p-4 sm:flex-row sm:items-center ${u.activo ? "" : "opacity-55"}`}>
-              <div className="min-w-0 flex-1">
-                <p className="font-bold break-words">
-                  {u.nombre} <span className="font-normal text-brand-muted">@{u.username}</span>
-                </p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Insignia>{NOMBRE_ROL[u.rol]}</Insignia>
-                  {u.socio && <InsigniaSocio clave={u.socio.clave} />}
-                  {u.ubicacion && (
-                    <Insignia>
-                      <MapPin className="h-3 w-3" />
-                      {u.ubicacion.nombre}
-                    </Insignia>
-                  )}
-                  <Insignia tono={u.activo ? "exito" : "apagado"}>{u.activo ? "Activo" : "Inactivo"}</Insignia>
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span
+                  aria-hidden
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-primary-suave font-display font-extrabold text-brand-primary"
+                >
+                  {iniciales(u.nombre)}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-bold break-words">
+                    {u.nombre} <span className="font-normal text-brand-muted">@{u.username}</span>
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <Insignia>{NOMBRE_ROL[u.rol]}</Insignia>
+                    {u.socio && <InsigniaSocio clave={u.socio.clave} />}
+                    {u.ubicacion && (
+                      <Insignia>
+                        <MapPin className="h-3 w-3" />
+                        {u.ubicacion.nombre}
+                      </Insignia>
+                    )}
+                    <Insignia tono={u.activo ? "exito" : "apagado"}>{u.activo ? "Activo" : "Inactivo"}</Insignia>
+                  </div>
                 </div>
               </div>
               <div className="flex gap-2 sm:shrink-0">
-                <button type="button" onClick={() => setCambiandoPassword(u)} className="btn btn-neutro btn-chico flex-1 sm:flex-none">
+                <button type="button" onClick={() => setCambiandoPassword(u)} className="btn btn-suave btn-chico flex-1 sm:flex-none">
                   <KeyRound className="h-3.5 w-3.5" />
                   Contraseña
                 </button>

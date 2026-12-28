@@ -1,4 +1,4 @@
-"""El "Listo cuando" de la Fase 4: una caja de 25 pares va al tianguis, se venden 20 y regresan 5."""
+"""El "Listo cuando" de la Fase 4: una caja nueva de 25 pares va al tianguis, se venden 20 y 5 entran al Local."""
 from decimal import Decimal
 
 from tests.test_eventos import EVENTOS, VENTAS, _celda, _vendedor_de
@@ -8,11 +8,6 @@ TALLAS = {"4": (4, 4), "5": (5, 4), "6": (4, 4)}  # 13 Negro / 12 Verde
 
 def test_recorrido_completo(client, admin_headers, crear_modelo, crear_tianguis, crear_evento, ubicacion_local):
     m = crear_modelo(precio_local="1299.00")
-    entrada = client.post("/api/v1/entradas", headers=admin_headers, json={"renglones": [
-        {"modelo_id": m["id"], "talla": t, "total": n + v, "negro": n, "verde": v} for t, (n, v) in TALLAS.items()
-    ]})
-    assert entrada.status_code == 200 and entrada.json()["total_pares"] == 25
-
     tid = crear_tianguis("Tianguis Ecatepec")
     ev = crear_evento(tid, precio="500.00")
     r = client.post(f"{EVENTOS}/{ev['id']}/traspasos", headers=admin_headers, json={"renglones": [
@@ -48,7 +43,7 @@ def test_recorrido_completo(client, admin_headers, crear_modelo, crear_tianguis,
     assert resumen["tickets"] == 20 and resumen["total"] == "10000.00"
     assert sum(Decimal(x["bruto"]) for x in s.values()) == Decimal("10000.00")
 
-    # El Local se queda con lo regresado, por socio
+    # Al Local solo entra lo que sobró, por socio
     en_local = {"NEGRO": 0, "VERDE": 0}
     for t in TALLAS:
         celda = _celda(client, admin_headers, ubicacion_local, m["id"], t)

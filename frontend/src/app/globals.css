@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /* Paleta Snakers Savage (provisional hasta tener logo y colores oficiales).
-   Tema claro de alto contraste: se lee al sol en el tianguis. Fondo gris "suela", tarjetas blancas, tinta casi negra
-   y el verde de la marca en las acciones principales. */
+   Tema claro de alto contraste: se lee al sol en el tianguis. Marino en el menú y los bloques principales, azul en las
+   acciones y naranja "caja de tenis" como acento. Ni verde ni negro: esos colores son de los socios. */
 :root {
   --brand-bg: #EEF2F7;
   --brand-surface: #FFFFFF;
@@ -12,6 +12,12 @@
   --brand-hover: #1A4FB5;
   --brand-primary-suave: #E7EEFC;
   --brand-on-primary: #FFFFFF;
+  --brand-dark: #14264B;
+  /* Acento: siempre con texto marino encima (el blanco no contrasta) */
+  --brand-accent: #FF8A1F;
+  --brand-accent-hover: #FF9E45;
+  --brand-accent-suave: #FFF0E0;
+  --brand-accent-texto: #8F4300;
   --brand-text: #151A22;
   --brand-muted: #525D6E;
   --peligro: #B42318;
@@ -33,6 +39,11 @@
   --color-brand-hover: var(--brand-hover);
   --color-brand-primary-suave: var(--brand-primary-suave);
   --color-brand-on-primary: var(--brand-on-primary);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-hover: var(--brand-accent-hover);
+  --color-brand-accent-suave: var(--brand-accent-suave);
+  --color-brand-accent-texto: var(--brand-accent-texto);
   --color-peligro: var(--peligro);
   --color-peligro-suave: var(--peligro-suave);
   --color-brand-text: var(--brand-text);
@@ -43,7 +54,7 @@
   --color-grafica-verde: var(--grafica-verde);
 
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-bricolage), var(--font-archivo), ui-sans-serif, sans-serif;
+  --font-display: var(--font-nunito), var(--font-archivo), ui-sans-serif, sans-serif;
 
   --animate-aparecer: aparecer 160ms ease-out;
   --animate-subir: subir 200ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
@@ -84,7 +95,7 @@ body {
 
 @layer components {
   .campo {
-    @apply w-full rounded-lg border border-brand-border bg-brand-surface px-3.5 py-2.5 text-[15px] text-brand-text placeholder:text-brand-muted/80 transition;
+    @apply w-full rounded-xl border border-brand-border bg-brand-surface px-3.5 py-2.5 text-[15px] text-brand-text placeholder:text-brand-muted/80 transition;
   }
   .campo:focus {
     @apply border-brand-primary outline-none ring-4 ring-brand-primary/15;
@@ -100,10 +111,16 @@ body {
   }
 
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[15px] font-semibold transition select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] font-bold transition select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
   }
   .btn-primario {
-    @apply bg-brand-primary text-brand-on-primary shadow-sm hover:bg-brand-hover;
+    @apply bg-brand-primary text-brand-on-primary shadow-[0_6px_16px_-6px_rgba(31,95,214,0.6)] hover:bg-brand-hover;
+  }
+  .btn-acento {
+    @apply bg-brand-accent text-brand-dark hover:bg-brand-accent-hover;
+  }
+  .btn-suave {
+    @apply bg-brand-primary-suave text-brand-primary hover:bg-[#D9E5FB];
   }
   .btn-neutro {
     @apply border border-brand-border bg-brand-surface text-brand-text hover:border-brand-muted hover:bg-brand-raised;
@@ -115,17 +132,46 @@ body {
     @apply bg-peligro text-white hover:bg-[#8F1C13];
   }
   .btn-chico {
-    @apply min-h-9 rounded-md px-3 py-1.5 text-sm;
+    @apply min-h-9 rounded-lg px-3 py-1.5 text-sm;
   }
 
   /* Tarjeta: superficie blanca con borde fino; la sombra es mínima para no parecer kit */
   .tarjeta {
-    @apply rounded-xl border border-brand-border bg-brand-surface;
+    @apply rounded-2xl border border-brand-border/70 bg-brand-surface;
   }
 
   /* Títulos de sección: tipografía de títulos en minúsculas normales, nunca en mayúsculas */
   .titulo-seccion {
-    @apply font-display text-lg font-bold tracking-tight text-brand-text;
+    @apply font-display text-lg font-extrabold tracking-tight text-brand-dark;
+  }
+}
+
+/* Solo teléfono (mientras se ve la barra inferior): menos bordes, campos de 16 px y filtros en una fila */
+@layer components {
+  @media (width < 48rem) {
+    /* Con menos de 16 px, el iPhone acerca la página al tocar un campo */
+    .campo {
+      font-size: 16px;
+    }
+    .tarjeta {
+      border-color: transparent;
+      box-shadow: 0 1px 3px rgba(20, 38, 75, 0.08);
+    }
+    /* Filtros que se deslizan de lado, hasta la orilla. Con `!` porque le gana al grid o flex de escritorio */
+    .fila-filtros {
+      @apply -mx-4! flex! flex-nowrap! items-center! gap-2! overflow-x-auto px-4;
+      scrollbar-width: none;
+    }
+    .fila-filtros > * {
+      @apply w-auto! max-w-none! min-w-0! flex-none!;
+    }
+    .fila-filtros > .campo {
+      @apply min-h-11 rounded-full py-2 font-semibold;
+    }
+    /* El selector mide lo que su opción elegida (donde no se puede, mide lo que la más larga) */
+    .fila-filtros > select {
+      field-sizing: content;
+    }
   }
 }
 

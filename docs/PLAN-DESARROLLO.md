@@ -56,9 +56,9 @@ Decisiones mías (se pueden corregir):
 
 ### 2.6 Tianguis (decididos en la Fase 4; se pueden corregir)
 1. **Precio:** se pone al crear cada evento, prellenado con el del evento anterior de ese tianguis. Cambiarlo no toca los eventos anteriores ni las ventas hechas. En el ticket se puede ajustar el precio y usar promociones, como en el Local.
-2. **Un solo evento abierto por tianguis.** Mientras está abierto se le pueden pasar más pares (traspasos). No hay regresos a mano: todo regresa al cerrar.
+2. **Un solo evento abierto por tianguis.** Lo que se lleva es **mercancía nueva**: se captura directo en el evento y **no se descuenta del Local** (corregido por el dueño el 27/12/2026). Mientras está abierto se le pueden agregar más pares. No hay regresos a mano: lo que sobra entra al Local al cerrar.
 3. **Los socios también venden en tianguis:** en Vender escogen el Local o un evento abierto. El vendedor no escoge.
-4. **Cerrar el evento** regresa al Local cada par que sobró, con su mismo socio, y deja el evento de solo lectura. Cancelar una venta de un evento ya cerrado regresa el par al Local.
+4. **Cerrar el evento** ingresa al inventario del Local cada par que sobró, con su mismo socio, y deja el evento de solo lectura. Cancelar una venta de un evento ya cerrado regresa el par al Local.
 5. **Corte:** una sola fila por persona y por día (ver §2.5).
 6. **Barra del celular del socio:** Inicio, Vender, Ventas, Inventario y Tianguis, más un botón **Más** con Corte, Entradas, Modelos, Usuarios y Ajustes. El vendedor ve Vender y Corte.
 - Filtrar por un tianguis (dashboard, Excel, feed, cortes e inventario) incluye todos sus eventos.
@@ -102,7 +102,7 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 - `eventos_tianguis`: la venta semanal de un tianguis (tianguis, fecha, precio, estado abierto o cerrado). Cada evento tiene su propia ubicación de tipo EVENTO, donde vive su inventario.
 - `existencias`: modelo, talla, socio, ubicación y cantidad (≥ 0).
 - `entradas` y `entrada_detalle`: mercancía que llega y su repartición entre Verde y Negro.
-- `traspasos` y `traspaso_detalle`: pares que pasan del Local a un evento, por socio. El regreso al cerrar queda en la bitácora (`CIERRE_EVENTO`).
+- `traspasos` y `traspaso_detalle`: mercancía nueva que se lleva a un evento, por socio (no sale del Local). Lo que entra al Local al cerrar queda en la bitácora (`CIERRE_EVENTO`).
 - `ventas` (ticket) y `venta_renglones`: modelo, talla, socio, motivo, precio, comisión y neto.
 - `tasas_tarjeta` y `parametros_cobro`: tasas de tarjeta. El precio de tianguis vive en cada evento.
 - `bitacora`: cancelaciones, ajustes y cierres.
@@ -143,12 +143,12 @@ Sigue el `pos-tenis-CLAUDE.md` (se copia como `CLAUDE.md`):
 
 ### Fase 4. Tianguis (terminada en `TenisV0.5.0`)
 - Crear el evento (tianguis, fecha y precio). El vendedor se asigna una vez a su tianguis, no a cada evento.
-- Armar su inventario pasando pares del Local, escogiendo cuántos de cada socio por modelo y talla.
+- Armar su inventario con mercancía nueva, escogiendo cuántos de cada socio por modelo y talla. No sale del Local (ver §2.6).
 - Venta en el tianguis al precio global y con asignación por evento.
-- **Cerrar evento:** con un botón, lo que sobró regresa al Local con el mismo socio y el evento queda cerrado (solo lectura).
+- **Cerrar evento:** con un botón, lo que sobró entra al Local con el mismo socio y el evento queda cerrado (solo lectura).
 - Corte por evento y reporte de qué tianguis y qué modelos venden más.
 
-**Listo cuando** se completa este recorrido: llega una caja de 25 repartida 13/12, se arma un tianguis, se hacen 20 ventas, se cierra el evento, regresan 5 pares al Local y los números cuadran.
+**Listo cuando** se completa este recorrido: llega una caja de 25 repartida 13/12, se arma un tianguis, se hacen 20 ventas, se cierra el evento, entran 5 pares al Local y los números cuadran.
 
 ### Fase 5. Publicación y arranque
 - Compose de producción, `deploy/respaldar.sh`, `deploy/actualizar.sh` y `PUBLICAR.md`.

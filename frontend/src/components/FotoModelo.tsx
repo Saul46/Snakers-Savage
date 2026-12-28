@@ -18,7 +18,7 @@ export function FotoModelo({ modelo, className = "" }: { modelo: Pick<Modelo, "m
   return (
     <div
       aria-hidden
-      className={`grid place-items-center bg-brand-raised font-display text-2xl tracking-wide text-brand-muted uppercase ${className}`}
+      className={`grid place-items-center bg-brand-primary-suave font-display text-xl font-extrabold text-brand-primary uppercase ${className}`}
     >
       {modelo.marca.slice(0, 2)}
     </div>
